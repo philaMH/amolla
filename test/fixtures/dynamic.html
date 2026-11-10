@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Dynamic content</title>
+    <style>
+      body { font: 16px/1.5 system-ui; margin: 24px; max-width: 760px; }
+    </style>
+  </head>
+  <body>
+    <h1 id="h">A page that keeps changing</h1>
+    <p id="static">This paragraph is here from the start.</p>
+    <p id="ticker">Counter text version one.</p>
+    <div id="feed"></div>
+
+    <fancy-card id="card"></fancy-card>
+    <iframe id="frame" srcdoc="<p id='in-frame'>Paragraph inside an iframe document.</p>" style="width: 100%; height: 80px; border: 1px solid #ccc"></iframe>
+
+    <div id="rerender"><p id="victim">A framework re-renders this container.</p></div>
+
+    <script>
+      class FancyCard extends HTMLElement {
+        connectedCallback() {
+          const root = this.attachShadow({ mode: 'open' });
+          root.innerHTML = '<style>p{color:#234}</style><p id="in-shadow">Paragraph inside an open shadow root.</p>';
+        }
+      }
+      customElements.define('fancy-card', FancyCard);
+
+      window.addItem = (text) => {
+        const p = document.createElement('p');
+        p.className = 'item';
+        p.textContent = text;
+        document.getElementById('feed').appendChild(p);
+      };
+      window.setTicker = (text) => {
+        document.getElementById('ticker').firstChild.nodeValue = text;
+      };
+      // 프레임워크가 자식 목록을 자기 것으로 되돌리는 상황: 우리 래퍼가 지워진다.
+      window.wipeForeignChildren = () => {
+        const p = document.getElementById('victim');
+        for (const n of [...p.childNodes]) if (n.nodeType === 1) n.remove();
+      };
+    </script>
+  </body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "name": "merganser",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Claude 구독으로 도는 웹 페이지 번역 확장 (Chrome, Aside 등 Chromium 계열)",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "host:install": "node host/install.mjs",
+    "host:uninstall": "node host/install.mjs --uninstall",
+    "test": "node --test test/unit/",
+    "test:e2e": "node --test --test-concurrency=1 test/e2e/",
+    "bench": "node bench/latency.mjs",
+    "eval": "node eval/flores.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.0"
+  }
+}

@@ -1,0 +1,146 @@
+[
+  {
+    "id": "user#0",
+    "split": "dev",
+    "genre": "essay",
+    "title": "",
+    "source": "사용자가 붙여 준 문단",
+    "text": "This month, I laid the traditional coding interview to rest. As a hiring manager at Anthropic, I stopped asking candidates to do them. It had a good run: Being able to quickly define problems and find elegant solutions was a weak but useful predictor for how successful you’d be on my teams. Small coding challenges in real code did tell us something meaningful about candidates."
+  },
+  {
+    "id": "essay_pg#3",
+    "split": "dev",
+    "genre": "essay",
+    "title": "How to Do Great Work",
+    "source": "https://paulgraham.com/greatwork.html",
+    "text": "The way to figure out what to work on is by working. If you're not sure what to work on, guess. But pick something and get going. You'll probably guess wrong some of the time, but that's fine. It's good to know about multiple things; some of the biggest discoveries come from noticing connections between different fields."
+  },
+  {
+    "id": "essay_felix#1",
+    "split": "dev",
+    "genre": "essay",
+    "title": "How to be more ambitious: a tutorial for humans with models",
+    "source": "https://felixrieseberg.com/how-to-be-more-ambitious-a-tutorial-for-humans-with-models/",
+    "text": "Model capabilities don’t grow uniformly. Models are, as Terence Tao puts it, “astounding in some directions, while inadequate in others”. Some people manage to pilot the astounding capabilities and seem to be flying — it’s addicting to watch people reach incredible heights with the products I’ve built. Many others are still struggling to get their new wings to work, wondering what they’re good for beyond asking “What is the capital of France” or “Can you make this email sound less angry”."
+  },
+  {
+    "id": "tutorial_react#4",
+    "split": "dev",
+    "genre": "tutorial",
+    "title": "Thinking in React – React",
+    "source": "https://react.dev/learn/thinking-in-react",
+    "text": "Now that you have your component hierarchy, it’s time to implement your app. The most straightforward approach is to build a version that renders the UI from your data model without adding any interactivity… yet! It’s often easier to build the static version first and add interactivity later. Building a static version requires a lot of typing and no thinking, but adding interactivity requires a lot of thinking and not a lot of typing."
+  },
+  {
+    "id": "docs_python#0",
+    "split": "dev",
+    "genre": "reference",
+    "title": "9. Classes — Python documentation",
+    "source": "https://docs.python.org/3/tutorial/classes.html",
+    "text": "Classes provide a means of bundling data and functionality together. Creating a new class creates a new type of object, allowing new instances of that type to be made. Each class instance can have attributes attached to it for maintaining its state. Class instances can also have methods (defined by its class) for modifying its state."
+  },
+  {
+    "id": "docs_mdn#2",
+    "split": "dev",
+    "genre": "explainer",
+    "title": "What is accessibility? - Learn web development | MDN",
+    "source": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Accessibility/What_is_accessibility",
+    "text": "You might also think of accessibility as treating everyone the same, and giving them equal opportunities, no matter what their ability or circumstances. Just as it is wrong to exclude someone from a physical building because they are in a wheelchair (modern public buildings generally have wheelchair ramps or elevators), it is also not right to exclude someone from a website because they have a visual impairment. We are all different, but we are all human, and therefore have the same human rights."
+  },
+  {
+    "id": "blog_stripe#3",
+    "split": "dev",
+    "genre": "company blog",
+    "title": "Stripe’s payments APIs: The first 10 years",
+    "source": "https://stripe.com/blog/payment-api-design",
+    "text": "Successful products tend to organically expand over time, resulting in product debt. Similar to tech debt, product debt accumulates gradually, making the product harder to understand for users and change for product teams. For API products, it’s particularly tempting to accrue product debt because it’s hard to get your users to fundamentally restructure their integration; it’s much easier to get them to add a parameter or two to their existing API requests."
+  },
+  {
+    "id": "readme#0",
+    "split": "dev",
+    "genre": "readme",
+    "title": "anthropics/claude-code",
+    "source": "https://github.com/anthropics/claude-code",
+    "text": "Claude Code is an agentic coding tool that lives in your terminal, understands your codebase, and helps you code faster by executing routine tasks, explaining complex code, and handling git workflows - all through natural language commands."
+  },
+  {
+    "id": "essay_pg#5",
+    "split": "test",
+    "genre": "essay",
+    "title": "How to Do Great Work",
+    "source": "https://paulgraham.com/greatwork.html",
+    "text": "What should your projects be? Whatever seems to you excitingly ambitious. As you grow older and your taste in projects evolves, exciting and important will converge. At 7 it may seem excitingly ambitious to build huge things out of Lego, then at 14 to teach yourself calculus, till at 21 you're starting to explore unanswered questions in physics. But always preserve excitingness."
+  },
+  {
+    "id": "essay_felix#0",
+    "split": "test",
+    "genre": "essay",
+    "title": "How to be more ambitious: a tutorial for humans with models",
+    "source": "https://felixrieseberg.com/how-to-be-more-ambitious-a-tutorial-for-humans-with-models/",
+    "text": "I work on Claude. It’s an interesting experience: Every day I learn about yet another feat accomplished with or by Claude that I hadn’t considered, didn’t think possible, or simply lacked the curiosity and time to try. This month, it may have helped discover a new planet, I’ve seen the first AI music video that I really like, and we are discussing a new era of math."
+  },
+  {
+    "id": "essay_felix#4",
+    "split": "test",
+    "genre": "essay",
+    "title": "How to be more ambitious: a tutorial for humans with models",
+    "source": "https://felixrieseberg.com/how-to-be-more-ambitious-a-tutorial-for-humans-with-models/",
+    "text": "We often flippantly call this “letting the model operate at a higher abstraction”. When you give the model a task, it’s executing your best guess at how to get the outcome you want. To be more ambitious in altitude, ask yourself — what do you want to happen next? What’s the goal beyond the goal? At the beginning of last year, I still asked Claude to fix individual crashes for me. Eventually I asked Claude to simply keep our apps crash-free."
+  },
+  {
+    "id": "tutorial_react#2",
+    "split": "test",
+    "genre": "tutorial",
+    "title": "Thinking in React – React",
+    "source": "https://react.dev/learn/thinking-in-react",
+    "text": "If your JSON is well-structured, you’ll often find that it naturally maps to the component structure of your UI. That’s because UI and data models often have the same information architecture—that is, the same shape. Separate your UI into components, where each component matches one piece of your data model."
+  },
+  {
+    "id": "docs_python#4",
+    "split": "test",
+    "genre": "reference",
+    "title": "9. Classes — Python documentation",
+    "source": "https://docs.python.org/3/tutorial/classes.html",
+    "text": "The local namespace for a function is created when the function is called, and deleted when the function returns or raises an exception that is not handled within the function. (Actually, forgetting would be a better way to describe what actually happens.) Of course, recursive invocations each have their own local namespace."
+  },
+  {
+    "id": "docs_mdn#3",
+    "split": "test",
+    "genre": "explainer",
+    "title": "What is accessibility? - Learn web development | MDN",
+    "source": "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Accessibility/What_is_accessibility",
+    "text": "Accessibility is the right thing to do. Providing accessible sites is part of the law in some countries, which can open up some significant markets that otherwise would not be able to use your services or buy your products."
+  },
+  {
+    "id": "blog_stripe#0",
+    "split": "test",
+    "genre": "company blog",
+    "title": "Stripe’s payments APIs: The first 10 years",
+    "source": "https://stripe.com/blog/payment-api-design",
+    "text": "A few years ago, Bloomberg Businessweek published a feature story on Stripe. Four words spanned the center of the cover: “seven lines of code,” suggesting that’s all it took for a business to power payments on Stripe. The assertion was bold—and became a theme and meme for us."
+  },
+  {
+    "id": "blog_stripe#1",
+    "split": "test",
+    "genre": "company blog",
+    "title": "Stripe’s payments APIs: The first 10 years",
+    "source": "https://stripe.com/blog/payment-api-design",
+    "text": "However, a search for the seven lines of code ultimately misses the point: the ability to open up a terminal, run this curl snippet, then immediately see a successful credit card payment felt like seven lines of code. It’s unlikely that a developer believed a production-ready payments integration involved literally only seven lines of code. But taking something as complex as credit card processing and reducing the integration to only a few lines of code that, when run, immediately returns a successful Charge object is really quite magical."
+  },
+  {
+    "id": "flores#3",
+    "split": "test",
+    "genre": "news",
+    "title": "",
+    "source": "FLORES-200 devtest",
+    "text": "While one experimental vaccine appears able to reduce Ebola mortality, up until now, no drugs have been clearly demonstrated suitable for treating existing infection."
+  },
+  {
+    "id": "flores#120",
+    "split": "test",
+    "genre": "encyclopedia",
+    "title": "",
+    "source": "FLORES-200 devtest",
+    "text": "As knowledge of Greek declined, the West found itself cut off from its Greek philosophical and scientific roots."
+  }
+]

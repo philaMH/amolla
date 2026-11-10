@@ -1,0 +1,7 @@
+node_modules/
+host/.generated/
+eval/data/
+eval/out/
+bench/out/
+test/.profile/
+.DS_Store

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Why the web needs a faster layout engine</title>
+    <style>
+      body { font: 17px/1.6 Georgia, serif; margin: 0; color: #222; }
+      header.site, footer.site { background: #f3f3f3; padding: 12px 24px; font: 14px system-ui; }
+      nav a { margin-right: 16px; }
+      main { max-width: 680px; margin: 32px auto; padding: 0 20px; }
+      h1 { font: 700 34px/1.2 system-ui; }
+      pre { background: #f6f6f6; padding: 12px; overflow: auto; }
+      table { border-collapse: collapse; }
+      td, th { border: 1px solid #ccc; padding: 6px 10px; }
+      .meta { color: #666; font: 14px system-ui; display: flex; gap: 12px; }
+      figure { margin: 24px 0; }
+      figure img { width: 100%; height: 220px; background: #dde; display: block; }
+    </style>
+  </head>
+  <body>
+    <header class="site">
+      <nav>
+        <a href="/">Home</a>
+        <a href="/archive">Archive</a>
+        <a href="/about">About this site</a>
+      </nav>
+    </header>
+    <main>
+      <article>
+        <h1 id="title">Why the web needs a faster layout engine</h1>
+        <div class="meta"><span>By Dana Whitfield</span><span>12 min read</span></div>
+
+        <p id="lead">Browsers spend a surprising amount of time on <a href="https://example.com/layout">layout</a>, the step that decides where every box on the page goes. A new engine called <strong>Flowline</strong> claims to cut that time in half.</p>
+
+        <p id="how">To try it, run <code>npm install flowline</code> and open <a href="/demo" id="demo-link">the demo page</a>. If you see an error like <code>ERR_STALE_BUILD</code>, your build is out of date.</p>
+
+        <h2 id="h-background">Some background</h2>
+        <p id="p3">Layout has always been the quiet bottleneck. Paint gets the attention because it is visible, but the tree walk that happens before paint is where slow pages lose most of their frames.</p>
+        <p id="p-ko">이 문단은 이미 한국어로 쓰여 있어서 번역하지 않아야 한다.</p>
+
+        <figure>
+          <img alt="Frame timeline" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" />
+          <figcaption id="cap">A frame timeline recorded on a mid-range phone, before and after the change.</figcaption>
+        </figure>
+
+        <ul id="list">
+          <li>Incremental layout skips subtrees whose inputs did not change.</li>
+          <li>Text shaping results are <em>cached per paragraph</em>, not per line.</li>
+          <li>The engine never blocks on fonts that are still loading.</li>
+        </ul>
+
+        <blockquote id="quote"><p>"I didn't expect it to matter this much," said Dr. Maria Keller of the Max Planck Institute.</p></blockquote>
+
+        <pre id="code"><code>const engine = new Flowline(document.body);
+engine.measure(); // do not translate this comment</code></pre>
+
+        <table id="table">
+          <thead><tr><th>Engine</th><th>Median layout time</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td>Baseline</td><td>41 ms</td><td>Measured on the news front page</td></tr>
+            <tr><td>Flowline</td><td>19 ms</td><td>Same page, same device</td></tr>
+          </tbody>
+        </table>
+
+        <h2 id="h-long">The long tail</h2>
+        <p id="memo-probe">Section one covers how the engine decides which nodes are dirty __MEMO__ after a style change arrives.</p>
+        <p id="nopolish">Section two explains why floats are still the hardest part __NOPOLISH__ of the specification to make incremental.</p>
+        <p>Section three describes the cache that stores shaped text and when it has to be thrown away.</p>
+        <p>Section four looks at tables, where a single cell can force the whole grid to be measured again.</p>
+        <p>Section five is about scrolling containers and the trick of laying out only what the user can reach.</p>
+        <p>Section six compares the results on three phones released in three different years.</p>
+        <p>Section seven lists the pages where the new engine was slower and tries to explain each case.</p>
+        <p>Section eight discusses memory, because every cache in this design costs bytes that phones do not have.</p>
+        <p>Section nine covers the test suite that had to be rewritten before any of this could ship.</p>
+        <p>Section ten explains how the team rolled the change out to a small share of users first.</p>
+        <p>Section eleven collects the bug reports from that rollout and what each one taught the team.</p>
+        <p>Section twelve is a short note on accessibility trees, which must stay in sync with layout.</p>
+        <p>Section thirteen asks whether the same ideas could apply to native toolkits outside the browser.</p>
+        <p>Section fourteen thanks the people who reviewed drafts of this article and caught its mistakes.</p>
+        <p>Section fifteen lists the open questions the team has not answered yet.</p>
+        <p>Section sixteen describes the benchmark harness and how to run it on your own pages.</p>
+        <p>Section seventeen warns about three measurements in this article that should not be trusted.</p>
+        <p>Section eighteen explains what would have to be true for the engine to become the default.</p>
+        <p>Section nineteen is an appendix with the raw numbers behind every chart above.</p>
+        <p id="last">Section twenty is the last paragraph, far below the first screen, and it should only be translated after scrolling.</p>
+      </article>
+    </main>
+    <footer class="site">Copyright 2026 The Layout Review. All rights reserved.</footer>
+  </body>
+</html>

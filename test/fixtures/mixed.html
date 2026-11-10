@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Mixed content edge cases</title>
+    <style>
+      body { font: 16px/1.5 system-ui; margin: 24px; max-width: 760px; }
+      .row { display: flex; gap: 16px; }
+      .hidden { display: none; }
+      .big { width: 300px; height: 200px; background: #cde; }
+      .icon { width: 16px; height: 16px; background: #e99; display: inline-block; vertical-align: middle; }
+    </style>
+  </head>
+  <body>
+    <div id="svg-block"><svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /></svg></div>
+    <p id="svgicon">Download <svg width="12" height="12" viewBox="0 0 12 12"><rect width="12" height="12" /></svg> the report as a file.</p>
+    <div id="mixed">
+      Loose text before the first block.
+      <p id="inner-p">A paragraph inside the mixed container.</p>
+      Loose text between two blocks, with a <a href="/x" id="loose-link">link</a> in it.
+      <div id="inner-div">Another block at the end.</div>
+    </div>
+
+    <p id="hidden-span">Hello <span class="hidden">secret words that stay hidden</span>visible world, still one paragraph.</p>
+
+    <p id="notrans" translate="no">This paragraph is marked translate=no and must stay untouched.</p>
+    <p id="notrans-inline">Install with <span class="notranslate">BrandName Pro</span> today.</p>
+
+    <p id="angle">Use the &lt;template&gt; element when A &amp; B are both true and x &lt; y.</p>
+
+    <p id="form">Type your name <input id="name-input" name="who" value="Kim" /> and press <button id="go">Go</button> to continue.</p>
+
+    <p id="bigimg"><img class="big" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" /> Caption text next to a large image.</p>
+    <p id="smallimg">Status <img class="icon" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" /> looks healthy right now.</p>
+
+    <p id="soup"><span>E</span><span>v</span><span>e</span><span>r</span><span>y</span> <span>l</span><span>e</span><span>t</span><span>t</span><span>e</span><span>r</span> <span>i</span><span>s</span> <span>w</span><span>r</span><span>a</span><span>p</span><span>p</span><span>e</span><span>d</span> <span>h</span><span>e</span><span>r</span><span>e</span><span>.</span></p>
+
+    <p id="drop">This one is skipped at first __DROP__ and comes back on retry.</p>
+    <p id="breaktag">This one has a <b>broken tag</b> at first __BREAKTAG__ and is repaired.</p>
+    <p id="fail">This one never arrives __FAIL__ at all.</p>
+
+    <p class="dup">The same sentence appears twice on this page.</p>
+    <p class="dup">The same sentence appears twice on this page.</p>
+
+    <p id="numbers">1,204 · 98.6% · 2026-11-10</p>
+    <p id="url">https://example.com/a/very/long/path</p>
+
+    <div class="row" id="row"><div id="short-a">Pricing</div><div id="short-b">Documentation</div></div>
+
+    <div id="editable" contenteditable="true">Text the user is editing should never be touched.</div>
+    <textarea id="ta">Text inside a textarea.</textarea>
+
+    <p id="instr">This paragraph reports which reader instructions arrived __INSTR__ at the host.</p>
+    <p id="footnote">The result was confirmed twice<sup><a href="#fn1">[1]</a></sup> by independent teams.</p>
+    <p id="nested">Read <a href="/guide" id="guide">the <em>complete</em> guide</a> before you start.</p>
+  </body>
+</html>
