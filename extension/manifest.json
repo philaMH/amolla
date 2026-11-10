@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Merganser 번역",
-  "version": "0.1.0",
-  "description": "내 Claude 구독으로 웹 페이지를 번역한다. 원문 아래에 번역을 붙이고 링크와 서식을 그대로 살린다.",
+  "name": "amolla",
+  "version": "0.2.0",
+  "description": "내 Claude 구독으로 웹 페이지와 YouTube 자막을 번역한다. 원문 아래에 번역을 붙이고 링크와 서식을 그대로 살린다.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuA3k5IeWpV/RKstCWFMWVfbeYCEaDpZp/dYACL0+nSEonxrUGI+0m2Eu5htPXyqgYApzMO3pKE9CP0GA+0psxTMUu2SJFmESbcTtCbyxImGEnhCZP5HULnUZJ/cyogvyvG0HrW8hgWpoYthz0UKC45GzHdPvhf/dZCPkStV6j1eQvxMBO6y0xtcljU/oubEpbPDjrDg/m3SrjcZU8mpDDFZV9q0rZx6putAkQCrwEz67Swm2vyqWCkns7xWd5g9HdJgiW5/Sx/6BBV75q1jjnKOVqEw/LeUREuKVucLRUIbbqnjTBNQXxnZsDf9XfcRRiCTfvJafHxlksVCUf8s2AwIDAQAB",
   "minimum_chrome_version": "120",
   "permissions": ["nativeMessaging", "storage"],
@@ -11,7 +11,7 @@
     "type": "module"
   },
   "action": {
-    "default_title": "Merganser 번역",
+    "default_title": "amolla",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/16.png",
@@ -41,6 +41,19 @@
       "run_at": "document_end",
       "all_frames": true,
       "match_about_blank": true
+    },
+    {
+      "matches": ["https://*.youtube.com/*"],
+      "js": ["yt-main.js"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": ["https://*.youtube.com/*"],
+      "js": ["yt-cues.js", "yt-subs.js"],
+      "run_at": "document_end",
+      "all_frames": true
     }
   ]
 }

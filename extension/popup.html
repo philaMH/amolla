@@ -2,12 +2,12 @@
 <html lang="ko">
   <head>
     <meta charset="utf-8" />
-    <title>Merganser 번역</title>
+    <title>amolla</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
     <header>
-      <h1>Merganser 번역</h1>
+      <h1>amolla</h1>
       <span id="host-dot" class="dot" title="로컬 호스트 확인 중"></span>
     </header>
 
@@ -70,6 +70,17 @@
       <input id="polish" type="checkbox" />
       <span>번역한 뒤 한 번 더 다듬기 <small>(두 배쯤 느림)</small></span>
     </label>
+
+    <div class="yt">
+      <label class="check" title="YouTube 플레이어의 '가' 버튼과 같습니다. 켜 두면 자막이 있는 영상마다 번역 자막을 띄우고, 재생 위치보다 앞서 번역해 둡니다.">
+        <input id="yt-subs" type="checkbox" />
+        <span>YouTube 자막 번역</span>
+      </label>
+      <select id="yt-mode" aria-label="자막 표시">
+        <option value="both">원문과 번역</option>
+        <option value="target">번역만</option>
+      </select>
+    </div>
 
     <label class="instructions">
       <span>번역 지침</span>

@@ -3,7 +3,7 @@
 // 콘텐츠 스크립트는 번역할 문단 묶음을 포트로 보내기만 한다. 여기서 캐시에 있는 문단은 바로 돌려주고,
 // 없는 문단만 호스트(= claude CLI)로 보낸다. 다시 방문한 페이지는 호스트를 아예 깨우지 않는다.
 
-const HOST = 'dev.merganser.host';
+const HOST = 'dev.amolla.host';
 const DEFAULTS = Object.freeze({
   target: 'ko',
   // 자연스러움과 정확도 비교(eval/natural.mjs)에서 Sonnet이 Haiku를 20번 중 15번 이겼고 오역이 적었다. Haiku는 두 배쯤 빠르다.
@@ -19,6 +19,9 @@ const DEFAULTS = Object.freeze({
   // null이면 모델에 맡긴다: 기억을 잘 따르는 Sonnet·Opus에서는 켜고, Haiku에서는 끈다.
   consistency: null,
   autoSites: [],
+  ytSubs: false, // YouTube 자막 번역. 플레이어의 버튼으로 켜고 끄며, 켜 두면 다음 영상에서도 유지된다.
+  ytMode: 'both', // both(원문과 번역) | target(번역만)
+  ytAhead: 180, // 재생 위치보다 몇 초 앞까지 미리 번역해 둘지
 });
 const HOST_IDLE_MS = 90_000;
 const CACHE_MAX = 60_000;
@@ -74,11 +77,17 @@ async function setTabEnabled(tabId, enabled, hostname) {
   }
 }
 
-async function toggleTab(tabId) {
-  let page = null;
+/** 탭의 맨 위 프레임에 번역 상태를 묻는다. 콘텐츠 스크립트가 없는 탭이면 null */
+async function queryPage(tabId) {
   try {
-    page = await chrome.tabs.sendMessage(tabId, { type: 'query' }, { frameId: 0 });
-  } catch {}
+    return await chrome.tabs.sendMessage(tabId, { type: 'query' }, { frameId: 0 });
+  } catch {
+    return null;
+  }
+}
+
+async function toggleTab(tabId) {
+  const page = await queryPage(tabId);
   if (!page) return { ok: false, reason: 'no_content_script' };
   const enabled = !page.enabled;
   await setTabEnabled(tabId, enabled, page.hostname);
@@ -95,7 +104,6 @@ chrome.commands.onCommand.addListener(async (command, tab) => {
 
 let port = null;
 let hostInfo = null; // 마지막 hello 응답
-let hostError = null; // { code, message }
 let helloWaiters = [];
 let statusWaiters = [];
 let idleTimer = null;
@@ -110,14 +118,13 @@ function hostErrorFrom(message) {
   return { code: 'host_disconnected', message: m || 'disconnected' };
 }
 
+/** 호스트에 연결을 건다. 걸지도 못했으면 그 오류({ code, message })를 돌려준다. */
 function connectHost() {
-  if (port) return;
-  hostError = null;
+  if (port) return null;
   try {
     port = chrome.runtime.connectNative(HOST);
   } catch (err) {
-    hostError = hostErrorFrom(err?.message);
-    return;
+    return hostErrorFrom(err?.message);
   }
   const mine = port;
   mine.onMessage.addListener(onHostMessage);
@@ -127,7 +134,6 @@ function connectHost() {
     if (port !== mine) return;
     port = null;
     hostInfo = null;
-    hostError = err;
     for (const w of helloWaiters) w.reject(err);
     helloWaiters = [];
     for (const w of statusWaiters) w(null);
@@ -136,12 +142,13 @@ function connectHost() {
     requests.clear();
   });
   mine.postMessage({ type: 'hello' });
+  return null;
 }
 
 function ensureHost() {
   if (port && hostInfo) return Promise.resolve(hostInfo);
-  connectHost();
-  if (!port) return Promise.reject(hostError);
+  const failed = connectHost();
+  if (failed) return Promise.reject(failed);
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject({ code: 'host_timeout', message: 'native host did not answer' }), 8000);
     helloWaiters.push({
@@ -166,7 +173,7 @@ function onHostMessage(msg) {
   touchHost();
   if (msg.type === 'hello') {
     hostInfo = msg;
-    chrome.storage.local.set({ promptVersion: msg.promptVersion });
+    chrome.storage.local.set({ promptVersion: msg.promptVersion, subsVersion: msg.subsVersion ?? 0 });
     for (const w of helloWaiters) w.resolve(msg);
     helloWaiters = [];
     return;
@@ -189,10 +196,10 @@ function onHostMessage(msg) {
   }
 }
 
-async function warmHost(settings) {
+async function warmHost(settings, mode) {
   try {
     await ensureHost();
-    port?.postMessage({ type: 'warm', model: settings.model, effort: settings.effort, target: settings.target, tone: settings.tone, instructions: settings.instructions, n: 2 });
+    port?.postMessage({ type: 'warm', model: settings.model, effort: settings.effort, target: settings.target, tone: settings.tone, instructions: settings.instructions, mode, n: 2 });
     touchHost();
   } catch {}
 }
@@ -217,12 +224,14 @@ async function hostStatus() {
   return { ok: true, info: hostInfo, status };
 }
 
-/** 호스트에 번역을 요청한다. 세그먼트가 완성될 때마다 onSeg가 불린다. */
-async function hostTranslate({ model, effort, target, tone, instructions, polish, segments, context }, { onSeg, onPartial }) {
-  await ensureHost();
+/**
+ * 호스트에 번역을 요청한다. 세그먼트가 완성될 때마다 onSeg가 불린다. 호스트가 연결된 뒤에(ensureHost) 부른다.
+ * 기다리지 않고 요청 id를 돌려주므로, 부른 쪽이 그 id를 바로 적어 두면 취소할 수 없는 요청이 생기지 않는다.
+ */
+function hostTranslate(params, { onSeg, onPartial }) {
   const id = nextRequestId++;
   const done = new Promise((resolve, reject) => requests.set(id, { onSeg, onPartial, resolve, reject }));
-  port.postMessage({ type: 'translate', id, model, effort, target, tone, instructions, polish, segments, context });
+  port.postMessage({ type: 'translate', id, ...params });
   touchHost();
   return { id, done };
 }
@@ -232,11 +241,10 @@ async function hostTranslate({ model, effort, target, tone, instructions, polish
 
 const queue = [];
 let inflight = 0;
-let seq = 0;
 
 function enqueue(priority, run) {
-  queue.push({ priority, seq: seq++, run });
-  queue.sort((a, b) => a.priority - b.priority || a.seq - b.seq);
+  queue.push({ priority, run });
+  queue.sort((a, b) => a.priority - b.priority); // 안정 정렬이라 우선순위가 같으면 들어온 순서대로 남는다
   void pump();
 }
 let inflightLow = 0; // 화면 밖을 미리 번역하는 요청 수
@@ -365,18 +373,23 @@ async function handleBatch(msg, { post, live, isOpen }) {
   const settings = await getSettings();
   const { model, effort, target, tone } = settings;
   const instructions = String(settings.instructions || '').trim().slice(0, 1500);
-  const polish = settings.polish === true;
-  let { promptVersion } = await chrome.storage.local.get('promptVersion');
-  if (promptVersion == null) {
+  // 영상 자막(mode: 'subs')은 자막 프롬프트로 번역한다. 문체 설정과 다듬기는 쓰지 않으므로 캐시 키에서도 뺀다.
+  const subs = msg.mode === 'subs';
+  const mode = subs ? 'subs' : undefined;
+  const polish = !subs && settings.polish === true;
+  let { promptVersion, subsVersion } = await chrome.storage.local.get(['promptVersion', 'subsVersion']);
+  if ((subs ? subsVersion : promptVersion) == null) {
     try {
-      promptVersion = (await ensureHost()).promptVersion;
+      const info = await ensureHost();
+      promptVersion = info.promptVersion;
+      subsVersion = info.subsVersion ?? 0;
     } catch (error) {
       return post({ type: 'batchDone', batch: msg.batch, ok: false, error });
     }
   }
 
   const items = msg.items;
-  const keys = await Promise.all(items.map((it) => cacheKey(promptVersion, model, target, tone, instructions, polish, it.text)));
+  const keys = await Promise.all(items.map((it) => cacheKey(subs ? `subs${subsVersion}` : promptVersion, model, target, subs ? '' : tone, instructions, polish, it.text)));
   const hits = await cacheGetMany(keys);
   const misses = [];
   let cached = 0;
@@ -395,8 +408,10 @@ async function handleBatch(msg, { post, live, isOpen }) {
     const segments = misses.map((it, i) => ({ id: i + 1, text: it.text }));
     let requestId = null;
     try {
-      const { id, done } = await hostTranslate(
-        { model, effort, target, tone, instructions, polish, segments, context: msg.context },
+      await ensureHost();
+      if (!isOpen()) return; // 호스트를 기다리는 사이에 페이지가 떠났다. 보내 봐야 받을 곳이 없다.
+      const { id, done } = hostTranslate(
+        { model, effort, target, tone, instructions, polish, mode, hedge: subs && msg.hedge === true, segments, context: msg.context },
         {
           onSeg: (s) => {
             const it = misses[s.sid - 1];
@@ -415,8 +430,9 @@ async function handleBatch(msg, { post, live, isOpen }) {
       live.add(id);
       const res = await done;
       const flawed = Object.values(res.stats?.issues || {}).reduce((a, b) => a + b, 0);
-      void addUsage({ calls: res.usage.calls, in: res.usage.in, out: res.usage.out, cacheRead: res.usage.cacheRead, cacheWrite: res.usage.cacheWrite, costUsd: res.usage.costUsd, segs: misses.length, retried: res.stats?.retried, failed: res.stats?.failed, flawed });
-      void chrome.storage.session.set({ lastTranslateAt: Date.now() });
+      void addUsage({ ...res.usage, segs: misses.length, retried: res.stats?.retried, failed: res.stats?.failed, flawed });
+      // 페이지 번역을 쓰는 중인지 보는 값이다(다음 페이지에서 프로세스를 미리 띄운다). 자막 번역은 세지 않는다.
+      if (!subs) void chrome.storage.session.set({ lastTranslateAt: Date.now() });
       post({ type: 'batchDone', batch: msg.batch, ok: true, cached, sent: misses.length, ms: res.ms, stats: res.stats });
     } catch (error) {
       post({ type: 'batchDone', batch: msg.batch, ok: false, error: { code: error?.code || 'error', message: error?.message || String(error) } });
@@ -453,16 +469,24 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           return { enabled: Boolean(host), settings: resolved(settings) };
         })(),
       );
+    case 'yt:hello': // YouTube 자막 스크립트가 로드되며, 그리고 설정이 바뀔 때마다 보낸다
+      return reply(getSettings().then((settings) => ({ settings: resolved(settings) })));
+    case 'yt:set': {
+      // 플레이어의 버튼. 자막 설정만 바꿀 수 있다.
+      const patch = {};
+      if (typeof msg.patch?.ytSubs === 'boolean') patch.ytSubs = msg.patch.ytSubs;
+      if (msg.patch?.ytMode === 'both' || msg.patch?.ytMode === 'target') patch.ytMode = msg.patch.ytMode;
+      return reply(patchSettings(patch).then((settings) => ({ settings: resolved(settings) })));
+    }
+    case 'yt:warm': // 번역할 자막이 있는 영상에서만 온다 (yt-subs.js의 start와 keepWarm)
+      return reply(getSettings().then((settings) => warmHost(settings, 'subs')).then(() => ({ ok: true })));
     case 'popup:state':
       return reply(
         (async () => {
           const settings = await getSettings();
-          let page = null;
-          try {
-            page = await chrome.tabs.sendMessage(msg.tabId, { type: 'query' }, { frameId: 0 });
-          } catch {}
+          const page = await queryPage(msg.tabId);
           const { usage = {} } = await chrome.storage.local.get('usage');
-          return { settings: resolved(settings), page, usage: usage[today()] || null, hostError };
+          return { settings: resolved(settings), page, usage: usage[today()] || null };
         })(),
       );
     case 'popup:host':

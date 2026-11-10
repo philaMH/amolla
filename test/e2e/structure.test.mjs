@@ -2,7 +2,7 @@
 // 가짜 번역기는 원문 앞에 "[가] "를 붙여 돌려준다.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EXTENSION_ID, launch, serveFixtures, settle, wraps } from './harness.mjs';
+import { launch, noProblems, serveFixtures, settle, wraps } from './harness.mjs';
 
 let srv;
 let b;
@@ -15,7 +15,6 @@ after(async () => {
   await srv?.close();
 });
 
-const noProblems = (page) => assert.deepEqual(page.problems, [], '페이지 콘솔 오류나 예외가 없어야 한다');
 const wrapIn = (page, sel) => page.evaluate((sel) => document.querySelector(`${sel} > [data-mgs="t"]`)?.textContent ?? null, sel);
 const has = (page, sel) => page.evaluate((sel) => Boolean(document.querySelector(sel)), sel);
 
@@ -229,7 +228,7 @@ describe('바뀌는 페이지', () => {
   });
 
   test('끄면 Shadow DOM과 iframe의 번역까지 지운다', async () => {
-    assert.deepEqual(page.problems, []);
+    noProblems(page);
     await b.toggle(page);
     await page.waitForFunction(() => !document.querySelector('[data-mgs]') && !document.querySelector('#card').shadowRoot.querySelector('[data-mgs]'));
     await page.frameLocator('#frame').locator('[data-mgs]').waitFor({ state: 'detached' });
@@ -267,9 +266,7 @@ describe('캐시와 자동 번역', () => {
 describe('팝업', () => {
   test('팝업 버튼으로 켜고, 표시 방식을 바꾸면 열린 페이지에 바로 반영된다', async () => {
     const page = await b.open(srv.url('article.html'));
-    const tabId = await b.tabId(page);
-    const popup = await b.context.newPage();
-    await popup.goto(`chrome-extension://${EXTENSION_ID}/popup.html?tabId=${tabId}`);
+    const popup = await b.popup(page);
     await popup.waitForSelector('#toggle:not([disabled])');
     assert.equal(await popup.textContent('#toggle-label'), '이 페이지 번역');
     await popup.waitForFunction(() => document.querySelector('#host-dot').classList.contains('ok'));
@@ -294,14 +291,12 @@ describe('팝업', () => {
 describe('번역 지침', () => {
   test('팝업에 적은 지침이 프롬프트에 들어가고, 지침을 바꾸면 캐시를 쓰지 않고 새로 번역한다', async () => {
     const page = await b.open(srv.url('mixed.html'));
-    const tabId = await b.tabId(page);
     await b.toggle(page);
     await page.waitForSelector('#instr > [data-mgs="t"][data-mgs-state="done"]');
     assert.match(await wrapIn(page, '#instr'), /^\[가:i없음\] /);
     await b.toggle(page);
 
-    const popup = await b.context.newPage();
-    await popup.goto(`chrome-extension://${EXTENSION_ID}/popup.html?tabId=${tabId}`);
+    const popup = await b.popup(page);
     await popup.waitForSelector('#toggle:not([disabled])');
     await popup.fill('#instructions', 'merganser는 비오리로 옮긴다.');
     await popup.dispatchEvent('#instructions', 'change');
@@ -343,15 +338,13 @@ describe('한 번 더 다듬기', () => {
 describe('확장 새로고침', () => {
   test('팝업 버튼이 확장을 다시 로드하고, 보던 탭을 새로고침해 번역을 이어 간다', async () => {
     const page = await b.open(srv.url('article.html'));
-    const tabId = await b.tabId(page);
     await b.toggle(page);
     await settle(page, { min: 5 });
     await page.evaluate(() => {
       window.__beforeReload = true;
     });
 
-    const popup = await b.context.newPage();
-    await popup.goto(`chrome-extension://${EXTENSION_ID}/popup.html?tabId=${tabId}`);
+    const popup = await b.popup(page);
     await popup.waitForSelector('#toggle[aria-pressed="true"]');
     await popup.click('#reload-ext').catch(() => {}); // 확장이 다시 로드되면서 팝업이 닫힌다
 
@@ -369,13 +362,11 @@ describe('호스트가 등록되지 않았을 때', () => {
     const bare = await launch({ host: 'none' });
     try {
       const page = await bare.open(srv.url('article.html'));
-      const tabId = await bare.tabId(page);
       await bare.toggle(page);
       await page.waitForSelector('[data-mgs="toast"]');
       assert.equal(await page.evaluate(() => document.querySelectorAll('[data-mgs="t"]').length), 0, '진행 표시가 남으면 안 된다');
 
-      const popup = await bare.context.newPage();
-      await popup.goto(`chrome-extension://${EXTENSION_ID}/popup.html?tabId=${tabId}`);
+      const popup = await bare.popup(page);
       await popup.waitForFunction(() => document.querySelector('#host-dot').classList.contains('bad'));
       assert.match(await popup.textContent('#host-line'), /node host\/install\.mjs/);
     } finally {

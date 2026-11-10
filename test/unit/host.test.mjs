@@ -2,8 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDecoder, encode } from '../../host/protocol.mjs';
 import { SegmentParser, buildSystemPrompt, buildUserMessage, checkTags, hasForeignScript, validate } from '../../host/prompt.mjs';
-import { translateBatch, createFakeBackend } from '../../host/translate.mjs';
+import { translateBatch, translateHedged, createFakeBackend } from '../../host/translate.mjs';
 import { classify } from '../../host/pool.mjs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { removeLegacy } from '../../host/install.mjs';
 
 test('프레이밍: 조각나서 들어와도 메시지 단위로 복원한다', () => {
   const msgs = [{ type: 'hello' }, { type: 'seg', text: '한글과 emoji 🙂' }, { n: 3 }];
@@ -171,4 +176,65 @@ test('묶음 번역: 끝내 안 오는 세그먼트는 오류로 표시하고 �
     { id: 2, error: 'missing' },
   ]);
   assert.equal(res.stats.failed, 1);
+});
+
+test('급한 묶음: 두 번 보내 첫 줄을 먼저 내놓은 쪽만 쓰고, 다른 쪽은 끊는다', async () => {
+  const wait = (ms, signal) =>
+    new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, ms);
+      signal.addEventListener('abort', () => (clearTimeout(timer), reject(Object.assign(new Error('cancelled'), { code: 'cancelled' }))), { once: true });
+    });
+  const backend = {
+    calls: 0,
+    cancelled: 0,
+    async run(_config, userText, { onDelta, signal }) {
+      const k = this.calls++;
+      const lines = [...userText.matchAll(/<s id="(\d+)">/g)].map((m) => `<t id="${m[1]}">${k ? '빠른' : '느린'} 쪽 ${m[1]}</t>`);
+      try {
+        await wait(k ? 5 : 80, signal); // 먼저 보낸 요청이 늦게 시작한다
+        for (const line of lines) {
+          onDelta(line);
+          await wait(5, signal);
+        }
+      } catch (err) {
+        this.cancelled += 1;
+        throw err;
+      }
+      return { text: lines.join('\n'), usage: { in: 1, out: 1, cacheRead: 0, cacheWrite: 0, costUsd: 0 }, ms: { ttft: 5, total: 20 }, warm: true };
+    },
+  };
+  const got = [];
+  const res = await translateHedged({ backend, model: 'sonnet', target: 'ko', mode: 'subs', segments: [{ id: 1, text: 'One' }, { id: 2, text: 'Two' }], onSegment: (s) => got.push(s) });
+  assert.deepEqual(got, [{ id: 1, text: '빠른 쪽 1' }, { id: 2, text: '빠른 쪽 2' }], '두 답을 섞지 않는다');
+  assert.deepEqual([backend.calls, backend.cancelled, res.usage.calls, res.stats.hedged], [2, 1, 1, true]);
+
+  // 밖에서 취소하면 둘 다 끊긴다
+  const ctl = new AbortController();
+  backend.calls = 2; // 둘 다 빠른 쪽처럼 굴게 한다
+  const pending = translateHedged({ backend, model: 'sonnet', target: 'ko', mode: 'subs', segments: [{ id: 1, text: 'One' }], onSegment: () => {}, signal: ctl.signal });
+  ctl.abort();
+  await assert.rejects(pending, { code: 'cancelled' });
+});
+
+test('설치: 옛 이름의 등록은 이 폴더에서 만든 것과 실행 스크립트가 없어진 것만 지운다', () => {
+  const generated = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'host', '.generated');
+  const register = (launcher) => {
+    const dir = mkdtempSync(join(tmpdir(), 'amolla-hosts-'));
+    writeFileSync(join(dir, 'dev.merganser.host.json'), JSON.stringify({ name: 'dev.merganser.host', path: launcher }));
+    return dir;
+  };
+  const left = (dir) => existsSync(join(dir, 'dev.merganser.host.json'));
+  const ours = register(join(generated, 'merganser-host-unit-test'));
+  const gone = register(join(tmpdir(), 'no-such-checkout', 'host', '.generated', 'merganser-host'));
+  const elsewhere = register(process.execPath); // 다른 폴더에 있고 아직 실행할 수 있는 스크립트
+  const empty = mkdtempSync(join(tmpdir(), 'amolla-hosts-'));
+  try {
+    assert.equal(removeLegacy(ours).length, 1);
+    assert.equal(removeLegacy(gone).length, 1);
+    assert.deepEqual(removeLegacy(elsewhere), [], '다른 폴더의 옛 버전이 쓰고 있을 수 있다');
+    assert.deepEqual(removeLegacy(empty), []);
+    assert.deepEqual([left(ours), left(gone), left(elsewhere)], [false, false, true]);
+  } finally {
+    for (const dir of [ours, gone, elsewhere, empty]) rmSync(dir, { recursive: true, force: true });
+  }
 });

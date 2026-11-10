@@ -13,7 +13,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ClaudePool, findClaude } from '../host/pool.mjs';
 import { translateBatch } from '../host/translate.mjs';
-import { SegmentParser } from '../host/prompt.mjs';
+import { SegmentParser, buildPolishMessage } from '../host/prompt.mjs';
+import { errorCount, judgeAB, tally } from './judge.mjs';
 import { POLISH, PROMPTS } from './natural/variants.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -82,7 +83,7 @@ async function translateVariant(spec) {
       let outTokens = res.usage.out;
       let cost = res.usage.costUsd;
       if (POLISH[prompt]) {
-        const msg = segments.map((s) => `<s id="${s.id}">${s.text}</s>\n<d id="${s.id}">${got.get(s.id) || ''}</d>`).join('\n');
+        const msg = buildPolishMessage(segments.map((s) => ({ ...s, draft: got.get(s.id) || '' })));
         const r = await pool.run({ model, effort, system: POLISH[prompt](tone) }, msg);
         for (const seg of new SegmentParser().push(r.text).done) got.set(seg.id, seg.text);
         outTokens += r.usage.out;
@@ -149,58 +150,31 @@ async function judgePair(baseName, variantName) {
   const base = load(baseName);
   const variant = load(variantName);
   const items = passages.filter((p) => base.get(p.id) && variant.get(p.id));
-  const rounds = await lanes(
-    [0, 1].map((round) => async () => {
-      // 문단마다 A/B 자리를 섞고, 두 번째 판에서는 전부 뒤집는다. 자리에 따른 편향이 상쇄된다.
-      const variantIsA = items.map((_, i) => (i + round) % 2 === 0);
-      const msg = items
-        .map((p, i) => {
-          const a = variantIsA[i] ? variant.get(p.id) : base.get(p.id);
-          const b = variantIsA[i] ? base.get(p.id) : variant.get(p.id);
-          return `<item id="${p.id}">\n<source>${p.text}</source>\n<A>${a}</A>\n<B>${b}</B>\n</item>`;
-        })
-        .join('\n');
-      for (let attempt = 0; ; attempt++) {
-        const r = await pool.run({ model: arg('judge', 'opus'), effort: 'medium', system: JUDGE }, msg);
-        try {
-          const rows = JSON.parse(r.text.slice(r.text.indexOf('['), r.text.lastIndexOf(']') + 1));
-          if (rows.length !== items.length) throw new Error('row count mismatch');
-          return rows.map((row, i) => {
-            const side = (v) => (v === 'tie' ? 'tie' : (v === 'A') === variantIsA[i] ? 'variant' : 'base');
-            return {
-              id: items[i].id,
-              natural: side(row.natural),
-              overall: side(row.overall),
-              errorsVariant: variantIsA[i] ? row.errors_a : row.errors_b,
-              errorsBase: variantIsA[i] ? row.errors_b : row.errors_a,
-              notes: row.error_notes || '',
-              variantWas: variantIsA[i] ? 'A' : 'B',
-            };
-          });
-        } catch (err) {
-          if (attempt >= 1) throw new Error(`judge output not parseable: ${err.message}\n${r.text.slice(0, 300)}`);
-        }
-      }
-    }),
-    2,
-  );
-  const rows = rounds.flat();
-  const tally = (key) => ({ variant: rows.filter((r) => r[key] === 'variant').length, tie: rows.filter((r) => r[key] === 'tie').length, base: rows.filter((r) => r[key] === 'base').length });
+  const rows = await judgeAB({
+    pool,
+    model: arg('judge', 'opus'),
+    system: JUDGE,
+    items,
+    axis: 'natural',
+    render: (p, variantIsA) => {
+      const [a, b] = variantIsA ? [variant, base] : [base, variant];
+      return `<item id="${p.id}">\n<source>${p.text}</source>\n<A>${a.get(p.id)}</A>\n<B>${b.get(p.id)}</B>\n</item>`;
+    },
+  });
   const summary = {
     base: baseName,
     variant: variantName,
     split,
     judgments: rows.length,
-    overall: tally('overall'),
-    natural: tally('natural'),
-    errorsVariant: rows.reduce((n, r) => n + (r.errorsVariant || 0), 0),
-    errorsBase: rows.reduce((n, r) => n + (r.errorsBase || 0), 0),
+    overall: tally(rows, 'overall'),
+    natural: tally(rows, 'natural'),
+    errorsVariant: errorCount(rows, 'errorsVariant'),
+    errorsBase: errorCount(rows, 'errorsBase'),
   };
   writeFileSync(join(out, `judge.${variantName}.vs.${baseName}.${split}.${tone}.json`), `${JSON.stringify({ summary, rows }, null, 2)}\n`);
   const o = summary.overall;
   const nat = summary.natural;
   console.log(`${variantName.padEnd(26)} overall ${o.variant}승 ${o.tie}무 ${o.base}패 | natural ${nat.variant}승 ${nat.tie}무 ${nat.base}패 | 오역·누락 ${summary.errorsVariant} (기준선 ${summary.errorsBase})`);
-  return { summary, rows };
 }
 
 // ---------- main ----------

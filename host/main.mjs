@@ -5,11 +5,13 @@
 // 확장 → 호스트
 //   { type: 'hello' }
 //   { type: 'status' }                                    로그인·구독 상태 조회
-//   { type: 'warm', model, target, tone?, instructions?, effort?, n? }   다음 요청용 프로세스를 미리 띄움
-//   { type: 'translate', id, model, target, tone?, instructions?, polish?, effort?, segments: [{ id, text }], context? }
+//   { type: 'warm', model, target, tone?, instructions?, effort?, mode?, n? }   다음 요청용 프로세스를 미리 띄움
+//   { type: 'translate', id, model, target, tone?, instructions?, polish?, effort?, mode?, segments: [{ id, text }], context? }
+//     mode: 'subs'면 세그먼트를 영상 자막 줄로 보고 자막 프롬프트를 쓴다
+//     hedge: true면 급한 묶음이다. 두 프로세스에 보내 먼저 답하는 쪽을 쓴다 (작은 묶음에만)
 //   { type: 'cancel', id }
 // 호스트 → 확장
-//   { type: 'hello', version, promptVersion, backend, claude: { path, version }, langs }
+//   { type: 'hello', version, promptVersion, subsVersion, backend, claude: { path, version }, langs }
 //   { type: 'status', loggedIn, authMethod, subscriptionType, planTier }
 //   { type: 'partial', id, sid, text }                    생성 중인 세그먼트의 중간 결과
 //   { type: 'seg', id, sid, text?, issue?, error?, draft?, revised? }   완성된 세그먼트. polish가 켜져 있으면
@@ -17,18 +19,17 @@
 //   { type: 'done', id, usage, stats, ms }
 //   { type: 'error', id, code, message }
 
-import { execFile } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { createDecoder, encode } from './protocol.mjs';
 import { ClaudePool, findClaude } from './pool.mjs';
-import { translateBatch, createFakeBackend } from './translate.mjs';
-import { LANGS, PROMPT_VERSION, buildSystemPrompt } from './prompt.mjs';
+import { configFor, createFakeBackend, translate } from './translate.mjs';
+import { LANGS, PROMPT_VERSION, SUBS_VERSION } from './prompt.mjs';
 
-const HOST_VERSION = '0.1.0';
+const HOST_VERSION = '0.2.0';
 const MAX_CONCURRENT = 8;
 const PARTIAL_INTERVAL_MS = 70;
 
-const logFile = process.env.MERGANSER_LOG;
+const logFile = process.env.AMOLLA_LOG;
 function log(...args) {
   const line = `${new Date().toISOString()} ${args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ')}\n`;
   process.stderr.write(line);
@@ -47,17 +48,11 @@ function send(msg) {
   }
 }
 
-const fake = process.env.MERGANSER_FAKE === '1';
 const claudeBin = findClaude();
-const backend = fake
-  ? createFakeBackend({ delayMs: Number(process.env.MERGANSER_FAKE_DELAY_MS || 4) })
-  : new ClaudePool({ claudeBin, log });
-
-const run = (args) =>
-  new Promise((resolve) => {
-    execFile(claudeBin, args, { env: backend.env || process.env, timeout: 10_000 }, (err, stdout) => resolve(err ? null : String(stdout).trim()));
-  });
-const claudeVersion = fake ? Promise.resolve('fake') : run(['--version']);
+// 가짜 번역기는 여기서 고르는 것으로 끝난다. 나머지는 백엔드에 묻는다(name, version, authStatus, warm, run).
+const backend = process.env.AMOLLA_FAKE === '1' ? createFakeBackend() : new ClaudePool({ claudeBin });
+const claudeVersion = backend.version();
+const text = (v) => (typeof v === 'string' ? v : '');
 
 const active = new Map(); // 요청 id → AbortController
 const waiting = [];
@@ -96,19 +91,21 @@ async function onTranslate(msg) {
   schedule(async () => {
     let lastPartial = 0;
     try {
-      const { usage, stats, ms } = await translateBatch({
+      const { usage, stats, ms } = await translate({
         backend,
         model: msg.model,
         effort: msg.effort,
         target: msg.target,
         tone: msg.tone,
-        instructions: typeof msg.instructions === 'string' ? msg.instructions : '',
+        instructions: text(msg.instructions),
         polish: msg.polish === true,
+        mode: msg.mode,
+        hedge: msg.hedge === true,
         segments: msg.segments,
         context: msg.context,
         signal: ctl.signal,
         // 페이지 글이 로그에 남으므로 디버그 모드에서만 기록한다.
-        onFlaw: process.env.MERGANSER_DEBUG === '1' ? (f) => log('flaw', f) : undefined,
+        onFlaw: process.env.AMOLLA_DEBUG === '1' ? (f) => log('flaw', f) : undefined,
         onSegment: (seg) => send({ type: 'seg', id: msg.id, sid: seg.id, text: seg.text, issue: seg.issue, error: seg.error, draft: seg.draft, revised: seg.revised }),
         onPartial: (p) => {
           const now = Date.now();
@@ -135,23 +132,20 @@ async function onMessage(msg) {
         type: 'hello',
         version: HOST_VERSION,
         promptVersion: PROMPT_VERSION,
-        backend: fake ? 'fake' : 'claude',
+        subsVersion: SUBS_VERSION,
+        backend: backend.name,
         claude: { path: claudeBin, version: await claudeVersion },
         langs: Object.keys(LANGS),
       });
     case 'status': {
-      if (fake) return send({ type: 'status', loggedIn: true, authMethod: 'fake', subscriptionType: 'fake', planTier: 'fake' });
-      let s = {};
-      try {
-        s = JSON.parse((await run(['auth', 'status'])) || '{}');
-      } catch {}
+      const s = await backend.authStatus();
       // 이메일과 조직 정보는 확장으로 넘기지 않는다.
       return send({ type: 'status', loggedIn: Boolean(s.loggedIn), authMethod: s.authMethod || null, subscriptionType: s.subscriptionType || null, planTier: s.planTier || null });
     }
     case 'warm':
       if (LANGS[msg.target] && typeof msg.model === 'string') {
         try {
-          backend.warm({ model: msg.model, effort: msg.effort, system: buildSystemPrompt(msg.target, { tone: msg.tone, instructions: typeof msg.instructions === 'string' ? msg.instructions : '' }) }, Math.min(Number(msg.n) || 1, 4));
+          backend.warm(configFor({ ...msg, instructions: text(msg.instructions) }), Math.min(Number(msg.n) || 1, 4));
         } catch (err) {
           log('warm failed', String(err.message || err));
         }
@@ -177,4 +171,4 @@ process.stdin.on('data', createDecoder((msg) => void onMessage(msg), (err) => lo
 process.stdin.on('end', shutdown);
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
-log(`merganser host ${HOST_VERSION} started`, { backend: fake ? 'fake' : 'claude', claudeBin });
+log(`amolla host ${HOST_VERSION} started`, { backend: backend.name, claudeBin });

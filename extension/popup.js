@@ -56,6 +56,8 @@ function renderSettings() {
   $('skip-chrome').checked = settings.skipChrome;
   $('consistency').checked = settings.consistency;
   $('polish').checked = settings.polish === true;
+  $('yt-subs').checked = settings.ytSubs === true;
+  $('yt-mode').value = settings.ytMode;
   if (document.activeElement !== $('instructions')) $('instructions').value = settings.instructions || '';
 }
 
@@ -70,35 +72,29 @@ function renderUsage(u) {
   $('usage-line').textContent = parts.join(' · ');
 }
 
+/**
+ * 호스트 상태를 한 줄로 풀어 쓴다. html은 여기 적힌 고정 문구에만 쓴다.
+ * 호스트가 준 값(버전, 구독 종류)이 들어가는 줄은 text로 돌려줘서 마크업으로 해석되지 않게 한다.
+ */
+function hostMessage(res) {
+  if (!res?.ok) return { ok: false, html: HOST_HELP[res?.error?.code] || '로컬 호스트에 연결하지 못했습니다.' };
+  if (res.info?.backend === 'fake') return { ok: true, text: '테스트용 가짜 번역기에 연결됨' };
+  const version = res.info?.claude?.version;
+  if (!version) return { ok: false, html: 'claude CLI를 찾지 못했습니다. Claude Code를 설치한 뒤 <code>node host/install.mjs</code>를 다시 실행하세요.' };
+  const s = res.status;
+  if (s && !s.loggedIn) return { ok: false, html: 'Claude에 로그인돼 있지 않습니다. 터미널에서 <code>claude</code>를 실행해 로그인하세요.' };
+  const plan = s?.subscriptionType ? `Claude ${PLAN[s.subscriptionType] || s.subscriptionType} 구독` : 'Claude';
+  return { ok: true, text: `${plan}으로 연결됨 · ${version}` };
+}
+
 function renderHost(res) {
+  const { ok, html, text } = hostMessage(res);
   const dot = $('host-dot');
   const line = $('host-line');
-  if (!res?.ok) {
-    dot.className = 'dot bad';
-    line.className = 'bad';
-    line.innerHTML = HOST_HELP[res?.error?.code] || '로컬 호스트에 연결하지 못했습니다.';
-    return;
-  }
-  const s = res.status;
-  const version = res.info?.claude?.version || '';
-  if (res.info?.backend === 'fake') {
-    dot.className = 'dot ok';
-    line.className = '';
-    line.textContent = '테스트용 가짜 번역기에 연결됨';
-  } else if (!res.info?.claude?.version) {
-    dot.className = 'dot bad';
-    line.className = 'bad';
-    line.innerHTML = 'claude CLI를 찾지 못했습니다. Claude Code를 설치한 뒤 <code>node host/install.mjs</code>를 다시 실행하세요.';
-  } else if (s && !s.loggedIn) {
-    dot.className = 'dot bad';
-    line.className = 'bad';
-    line.innerHTML = 'Claude에 로그인돼 있지 않습니다. 터미널에서 <code>claude</code>를 실행해 로그인하세요.';
-  } else {
-    dot.className = 'dot ok';
-    line.className = '';
-    const plan = s?.subscriptionType ? `Claude ${PLAN[s.subscriptionType] || s.subscriptionType} 구독` : 'Claude';
-    line.textContent = `${plan}으로 연결됨 · ${version}`;
-  }
+  dot.className = ok ? 'dot ok' : 'dot bad';
+  line.className = ok ? '' : 'bad';
+  if (html) line.innerHTML = html;
+  else line.textContent = text;
   dot.title = line.textContent;
 }
 
@@ -144,6 +140,8 @@ $('theme').addEventListener('change', (e) => patch({ theme: e.target.value }));
 $('skip-chrome').addEventListener('change', (e) => patch({ skipChrome: e.target.checked }));
 $('consistency').addEventListener('change', (e) => patch({ consistency: e.target.checked }));
 $('polish').addEventListener('change', (e) => patch({ polish: e.target.checked }));
+$('yt-subs').addEventListener('change', (e) => patch({ ytSubs: e.target.checked }));
+$('yt-mode').addEventListener('change', (e) => patch({ ytMode: e.target.value }));
 $('instructions').addEventListener('change', (e) => patch({ instructions: e.target.value.trim() }));
 $('reload-ext').addEventListener('click', async () => {
   // 확장을 다시 로드하면 열려 있던 탭의 콘텐츠 스크립트가 끊긴다. 보고 있던 탭은 로드가 끝난 뒤

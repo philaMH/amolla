@@ -1,0 +1,41 @@
+{
+ "wireMagic": "pb3",
+ "pens": [
+  {}
+ ],
+ "wsWinStyles": [
+  {}
+ ],
+ "wpWinPositions": [
+  {}
+ ],
+ "events": [
+  {
+   "tStartMs": 1000,
+   "dDurationMs": 3000,
+   "segs": [
+    {
+     "utf8": "바다는 하루에 두 번 오르내립니다"
+    }
+   ]
+  },
+  {
+   "tStartMs": 4500,
+   "dDurationMs": 3500,
+   "segs": [
+    {
+     "utf8": "대부분은 달이 끌어당긴 결과예요"
+    }
+   ]
+  },
+  {
+   "tStartMs": 8500,
+   "dDurationMs": 3500,
+   "segs": [
+    {
+     "utf8": "거기에 해가 조금 보탭니다"
+    }
+   ]
+  }
+ ]
+}

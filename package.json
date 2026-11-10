@@ -1,8 +1,8 @@
 {
-  "name": "merganser",
-  "version": "0.1.0",
+  "name": "amolla",
+  "version": "0.2.0",
   "private": true,
-  "description": "Claude 구독으로 도는 웹 페이지 번역 확장 (Chrome, Aside 등 Chromium 계열)",
+  "description": "Claude 구독으로 도는 웹 페이지·YouTube 자막 번역 확장 (Chrome, Aside 등 Chromium 계열)",
   "type": "module",
   "engines": { "node": ">=20" },
   "scripts": {

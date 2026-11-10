@@ -1,7 +1,8 @@
 // 세그먼트 묶음 하나를 번역한다. 스트리밍으로 완성되는 세그먼트부터 내보내고,
 // 빠졌거나 검증에 걸린 세그먼트는 한 번 더 요청한다.
 
-import { buildPolishMessage, buildPolishPrompt, buildSystemPrompt, buildUserMessage, SegmentParser, validate } from './prompt.mjs';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { buildPolishMessage, buildPolishPrompt, buildSubtitlePrompt, buildSystemPrompt, buildUserMessage, SegmentParser, validate } from './prompt.mjs';
 
 const zeroUsage = () => ({ in: 0, out: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0, calls: 0 });
 const addUsage = (a, b) => {
@@ -14,17 +15,27 @@ const addUsage = (a, b) => {
 };
 
 /**
+ * 요청을 백엔드 설정으로 바꾼다. 풀은 이 설정이 글자까지 같은 프로세스만 꺼내 쓰므로, 프로세스를 미리 띄울 때와
+ * 번역할 때 반드시 여기를 거친다. mode가 subs면 영상 자막이고 자막 프롬프트를 쓴다(문체 설정은 쓰지 않는다).
+ */
+export function configFor({ model, effort, target, tone, instructions, mode }) {
+  const subs = mode === 'subs';
+  return { model, effort, subs, system: subs ? buildSubtitlePrompt(target, { instructions }) : buildSystemPrompt(target, { tone, instructions }) };
+}
+
+/**
  * @param {object} o
  * @param {{ run: Function }} o.backend  { run(config, userText, { onDelta, signal }) }
  * @param {{ id: number, text: string }[]} o.segments
  * @param {(seg: { id: number, text?: string, issue?: string, error?: string, draft?: boolean, revised?: boolean }) => void} o.onSegment
  *   polish가 켜져 있으면 세그먼트마다 두 번 불린다: 먼저 draft: true(1차 번역), 나중에 revised: true(확정본).
  * @param {boolean} [o.polish] 번역 뒤에 편집자 역할로 한 번 더 다듬는다. 호출과 시간이 두 배쯤 든다.
+ * @param {'subs'} [o.mode] subs면 세그먼트를 영상 자막 줄로 보고 자막 프롬프트로 번역한다. 시간이 급해서 다듬기는 하지 않는다.
  * @param {(p: { id: number, text: string }) => void} [o.onPartial]
  */
-export async function translateBatch({ backend, model, effort, target, tone, instructions, polish = false, segments, context, onSegment, onPartial = () => {}, onFlaw = () => {}, signal }) {
-  const system = buildSystemPrompt(target, { tone, instructions });
-  const config = { model, effort, system };
+export async function translateBatch({ backend, model, effort, target, tone, instructions, polish = false, mode, segments, context, onSegment, onPartial = () => {}, onFlaw = () => {}, signal }) {
+  const config = configFor({ model, effort, target, tone, instructions, mode });
+  if (config.subs) polish = false;
   const usage = zeroUsage();
   const stats = { segments: segments.length, retried: 0, failed: 0, issues: {}, retryReasons: {} };
   const ms = { ttft: null, total: 0, warm: null };
@@ -130,11 +141,48 @@ export async function translateBatch({ backend, model, effort, target, tone, ins
   return { usage, stats, ms };
 }
 
-const sleep = (n) => new Promise((r) => setTimeout(r, n));
+/**
+ * 급한 작은 묶음을 두 프로세스에 동시에 보내고, 첫 줄을 먼저 내놓은 쪽만 끝까지 쓴다. 다른 쪽은 바로 끊는다.
+ * API 응답이 시작되기까지의 시간은 가끔 몇 배로 튄다(Sonnet 실측: 묶음 23번 중 4번이 5초 이상, 중앙값 2.5초).
+ * 영상을 켜거나 건너뛴 직후처럼 보는 사람이 기다리고 있을 때만 쓴다. 진 쪽이 쓴 토큰은 사용량에 잡히지 않는다.
+ * 인자와 반환값은 translateBatch와 같다.
+ */
+export async function translateHedged(opts) {
+  const ctls = [new AbortController(), new AbortController()];
+  const abortAll = () => ctls.forEach((c) => c.abort());
+  if (opts.signal?.aborted) abortAll();
+  opts.signal?.addEventListener('abort', abortAll, { once: true });
+  let winner = -1;
+  const claim = (k) => {
+    if (winner < 0) {
+      winner = k;
+      ctls[1 - k].abort();
+    }
+    return winner === k;
+  };
+  const runs = ctls.map((ctl, k) =>
+    translateBatch({
+      ...opts,
+      signal: ctl.signal,
+      onSegment: (seg) => claim(k) && opts.onSegment(seg),
+      onPartial: (p) => winner === k && opts.onPartial?.(p),
+    }),
+  );
+  const settled = await Promise.allSettled(runs);
+  opts.signal?.removeEventListener('abort', abortAll);
+  const done = settled[Math.max(winner, 0)];
+  if (done.status === 'fulfilled') return { ...done.value, stats: { ...done.value.stats, hedged: true } };
+  throw done.reason;
+}
+
+const HEDGE_MAX_SEGMENTS = 6;
+
+/** 번역 요청 하나. hedge가 켜진 작은 묶음만 두 번 보낸다. 호스트와 실측 스크립트가 같은 기준으로 돌도록 여기서 고른다. */
+export const translate = (opts) => (opts.hedge === true && opts.segments.length <= HEDGE_MAX_SEGMENTS ? translateHedged(opts) : translateBatch(opts));
 
 /**
  * 테스트용 가짜 백엔드. 모델 없이 확장의 배관을 결정적으로 검사한다.
- * 원문 앞에 "[가]"를 붙여 돌려주고, 원문에 든 표식으로 고장을 흉내 낸다.
+ * 원문 앞에 "[가]"를 붙여 돌려주고(자막 프롬프트로 불렸으면 "[자]"), 원문에 든 표식으로 고장을 흉내 낸다.
  *   __DROP__      첫 요청에서 그 세그먼트를 빼먹는다 (재요청에서는 돌려준다)
  *   __BREAKTAG__  첫 요청에서 닫는 태그를 빼먹는다
  *   __FAIL__      끝까지 돌려주지 않는다
@@ -142,8 +190,11 @@ const sleep = (n) => new Promise((r) => setTimeout(r, n));
 export function createFakeBackend({ delayMs = 4, chunk = 24 } = {}) {
   const seen = new Map();
   return {
+    name: 'fake',
+    version: async () => 'fake',
+    authStatus: async () => ({ loggedIn: true, authMethod: 'fake', subscriptionType: 'fake', planTier: 'fake' }),
     calls: 0,
-    async run(_config, userText, { onDelta = () => {}, signal } = {}) {
+    async run(config, userText, { onDelta = () => {}, signal } = {}) {
       this.calls += 1;
       const t0 = performance.now();
       let ttft = null;
@@ -159,10 +210,10 @@ export function createFakeBackend({ delayMs = 4, chunk = 24 } = {}) {
         if (src.includes('__FAIL__')) continue;
         if (src.includes('__DROP__') && n === 1) continue;
         const memo = (userText.match(/<m>/g) || []).length;
-        let out = `[가] ${src}`;
+        let out = `${config.subs ? '[자]' : '[가]'} ${src}`;
         if (src.includes('__MEMO__')) out = `[가:m${memo}] ${src}`;
         // 사용자가 적은 번역 지침이 시스템 프롬프트까지 왔는지 테스트에서 본다.
-        if (src.includes('__INSTR__')) out = `[가:i${(_config.system.match(/<instructions>\n([^\n]*)/) || [, '없음'])[1]}] ${src}`;
+        if (src.includes('__INSTR__')) out = `[가:i${(config.system.match(/<instructions>\n([^\n]*)/) || [, '없음'])[1]}] ${src}`;
         if (src.includes('__BREAKTAG__') && n === 1) out = out.replace(/<\/[gc]\d+>/g, '');
         text += `<t id="${id}">${out}</t>\n`;
       }

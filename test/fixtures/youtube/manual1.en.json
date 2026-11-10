@@ -1,0 +1,149 @@
+{
+ "wireMagic": "pb3",
+ "pens": [
+  {}
+ ],
+ "wsWinStyles": [
+  {}
+ ],
+ "wpWinPositions": [
+  {}
+ ],
+ "events": [
+  {
+   "tStartMs": 1000,
+   "dDurationMs": 2500,
+   "segs": [
+    {
+     "utf8": "A river does not simply flow"
+    }
+   ]
+  },
+  {
+   "tStartMs": 3500,
+   "dDurationMs": 2500,
+   "segs": [
+    {
+     "utf8": "through a valley that was already there."
+    }
+   ]
+  },
+  {
+   "tStartMs": 6400,
+   "dDurationMs": 2000,
+   "segs": [
+    {
+     "utf8": "It carves the valley itself,"
+    }
+   ]
+  },
+  {
+   "tStartMs": 8400,
+   "dDurationMs": 2600,
+   "segs": [
+    {
+     "utf8": "one flood at a time."
+    }
+   ]
+  },
+  {
+   "tStartMs": 11500,
+   "dDurationMs": 1500,
+   "segs": [
+    {
+     "utf8": "[Music]"
+    }
+   ]
+  },
+  {
+   "tStartMs": 14000,
+   "dDurationMs": 3000,
+   "segs": [
+    {
+     "utf8": "Look at the outside of this bend."
+    }
+   ]
+  },
+  {
+   "tStartMs": 17200,
+   "dDurationMs": 2800,
+   "segs": [
+    {
+     "utf8": "The water runs faster here, so it cuts into the bank."
+    }
+   ]
+  },
+  {
+   "tStartMs": 20500,
+   "dDurationMs": 3500,
+   "segs": [
+    {
+     "utf8": "On the inside of the bend the current slows down,"
+    }
+   ]
+  },
+  {
+   "tStartMs": 24000,
+   "dDurationMs": 3500,
+   "segs": [
+    {
+     "utf8": "the sand and gravel it was carrying settle out,"
+    }
+   ]
+  },
+  {
+   "tStartMs": 27500,
+   "dDurationMs": 3500,
+   "segs": [
+    {
+     "utf8": "and a beach slowly grows where the bank used to be."
+    }
+   ]
+  },
+  {
+   "tStartMs": 32000,
+   "dDurationMs": 2000,
+   "segs": [
+    {
+     "utf8": "감사합니다."
+    }
+   ]
+  },
+  {
+   "tStartMs": 35000,
+   "dDurationMs": 3000,
+   "segs": [
+    {
+     "utf8": "If depth < 2 m & the bed is sand, expect ripples."
+    }
+   ]
+  },
+  {
+   "tStartMs": 60000,
+   "dDurationMs": 3000,
+   "segs": [
+    {
+     "utf8": "A minute in, the river has moved again."
+    }
+   ]
+  },
+  {
+   "tStartMs": 63500,
+   "dDurationMs": 3000,
+   "segs": [
+    {
+     "utf8": "Old channels fill with silt and become meadows."
+    }
+   ]
+  },
+  {
+   "tStartMs": 90000,
+   "dDurationMs": 3000,
+   "segs": [
+    {
+     "utf8": "That is the whole story of a valley."
+    }
+   ]
+  }
+ ]
+}

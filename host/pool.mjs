@@ -8,7 +8,7 @@
 // --safe-mode와 개별 플래그로 훅, 플러그인, MCP, 스킬, CLAUDE.md, 사용자 설정을 끈다.
 // 이렇게 하면 호출당 입력이 3만 3천 토큰에서 700 토큰대로 줄어든다(실측).
 
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -43,19 +43,19 @@ function childEnv(base) {
   return env;
 }
 
-export function defaultCwd() {
+function defaultCwd() {
   // 경로가 시스템 프롬프트에 들어가므로 실행마다 같아야 프롬프트 캐시가 맞는다.
   const dir =
     process.platform === 'darwin'
-      ? join(homedir(), 'Library', 'Caches', 'merganser', 'cwd')
-      : join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'merganser', 'cwd');
+      ? join(homedir(), 'Library', 'Caches', 'amolla', 'cwd')
+      : join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'amolla', 'cwd');
   mkdirSync(dir, { recursive: true });
   return dir;
 }
 
 export function findClaude() {
   const candidates = [
-    process.env.MERGANSER_CLAUDE,
+    process.env.AMOLLA_CLAUDE,
     join(homedir(), '.local', 'bin', 'claude'),
     join(homedir(), '.claude', 'local', 'claude'),
     '/opt/homebrew/bin/claude',
@@ -66,11 +66,12 @@ export function findClaude() {
 }
 
 export class ClaudePool {
-  constructor({ claudeBin, cwd = defaultCwd(), env = process.env, log = () => {}, idleTtlMs = 45_000, timeoutMs = 120_000 } = {}) {
+  name = 'claude';
+
+  constructor({ claudeBin, cwd = defaultCwd(), env = process.env, idleTtlMs = 45_000, timeoutMs = 120_000 } = {}) {
     this.claudeBin = claudeBin;
     this.cwd = cwd;
     this.env = childEnv(env);
-    this.log = log;
     this.idleTtlMs = idleTtlMs;
     this.timeoutMs = timeoutMs;
     /** @type {Map<string, Set<object>>} */
@@ -79,7 +80,27 @@ export class ClaudePool {
     this.warmTarget = new Map();
     this.sweep = setInterval(() => this.#expire(), 5_000);
     this.sweep.unref?.();
-    this.lastSpawnError = null;
+  }
+
+  /** 번역과 상관없는 CLI 명령을 한 번 실행한다. 실패하면 null */
+  #cli(args) {
+    return new Promise((resolve) => {
+      execFile(this.claudeBin, args, { env: this.env, timeout: 10_000 }, (err, stdout) => resolve(err ? null : String(stdout).trim()));
+    });
+  }
+
+  /** claude CLI의 버전. 찾지 못했으면 null */
+  version() {
+    return this.#cli(['--version']);
+  }
+
+  /** claude auth status의 결과. 읽지 못했으면 빈 객체 */
+  async authStatus() {
+    try {
+      return JSON.parse((await this.#cli(['auth', 'status'])) || '{}');
+    } catch {
+      return {};
+    }
   }
 
   #args({ model, effort, system }) {
@@ -110,8 +131,11 @@ export class ClaudePool {
   #spawn(config) {
     const key = this.#key(config);
     const child = spawn(this.claudeBin, this.#args(config), { cwd: this.cwd, env: this.env, stdio: ['pipe', 'pipe', 'pipe'] });
-    const proc = { child, key, bornAt: Date.now(), state: 'idle', buf: '', stderr: '', onEvent: null, onExit: null };
+    const proc = { child, key, state: 'idle', buf: '', stderr: '', onEvent: null, onExit: null };
     this.all.add(proc);
+    // 스트림이 디코딩하게 둔다. 조각마다 따로 문자열로 바꾸면 조각 경계에 걸린 한글 한 글자가 깨진다.
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
     child.stdin.on('error', () => {});
     child.stderr.on('data', (d) => {
       if (proc.stderr.length < 4000) proc.stderr += d;
@@ -134,12 +158,9 @@ export class ClaudePool {
     });
     const gone = (err) => {
       if (proc.state === 'dead') return;
-      const wasIdle = proc.state === 'idle';
       proc.state = 'dead';
       this.all.delete(proc);
       this.idle.get(key)?.delete(proc);
-      if (err?.code === 'ENOENT') this.lastSpawnError = new ClaudeError('claude_not_found', `claude CLI not found at ${this.claudeBin}`);
-      else if (wasIdle && proc.stderr) this.lastSpawnError = new ClaudeError(classify(proc.stderr), proc.stderr.trim().slice(0, 300));
       proc.onExit?.(err);
     };
     child.on('error', gone);
@@ -155,7 +176,7 @@ export class ClaudePool {
   /** 이 설정으로 유휴 프로세스를 n개까지 미리 띄운다. */
   warm(config, n = 1) {
     const key = this.#key(config);
-    this.warmTarget.set(key, { n, config, touched: Date.now() });
+    this.warmTarget.set(key, { n, touched: Date.now() });
     const have = this.idle.get(key)?.size || 0;
     for (let i = have; i < n; i++) this.#park(this.#spawn(config));
   }

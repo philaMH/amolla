@@ -1,0 +1,41 @@
+{
+ "wireMagic": "pb3",
+ "pens": [
+  {}
+ ],
+ "wsWinStyles": [
+  {}
+ ],
+ "wpWinPositions": [
+  {}
+ ],
+ "events": [
+  {
+   "tStartMs": 1000,
+   "dDurationMs": 3000,
+   "segs": [
+    {
+     "utf8": "The sea rises and falls twice a day."
+    }
+   ]
+  },
+  {
+   "tStartMs": 4500,
+   "dDurationMs": 3500,
+   "segs": [
+    {
+     "utf8": "The moon does most of the pulling."
+    }
+   ]
+  },
+  {
+   "tStartMs": 8500,
+   "dDurationMs": 3500,
+   "segs": [
+    {
+     "utf8": "The sun adds a little on top."
+    }
+   ]
+  }
+ ]
+}

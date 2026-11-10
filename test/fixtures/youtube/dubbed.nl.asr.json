@@ -1,0 +1,107 @@
+{
+ "wireMagic": "pb3",
+ "events": [
+  {
+   "tStartMs": 0,
+   "dDurationMs": 120000,
+   "id": 1,
+   "wpWinPosId": 1,
+   "wsWinStyleId": 1
+  },
+  {
+   "tStartMs": 1000,
+   "dDurationMs": 4500,
+   "wWinId": 1,
+   "segs": [
+    {
+     "utf8": "Begin"
+    },
+    {
+     "utf8": " met",
+     "tOffsetMs": 300
+    },
+    {
+     "utf8": " de",
+     "tOffsetMs": 500
+    },
+    {
+     "utf8": " naaf",
+     "tOffsetMs": 650
+    },
+    {
+     "utf8": " in",
+     "tOffsetMs": 1000
+    },
+    {
+     "utf8": " je",
+     "tOffsetMs": 1150
+    },
+    {
+     "utf8": " linkerhand",
+     "tOffsetMs": 1300
+    },
+    {
+     "utf8": " .",
+     "tOffsetMs": 1900
+    }
+   ]
+  },
+  {
+   "tStartMs": 3390,
+   "dDurationMs": 2000,
+   "wWinId": 1,
+   "aAppend": 1,
+   "segs": [
+    {
+     "utf8": "\n"
+    }
+   ]
+  },
+  {
+   "tStartMs": 3400,
+   "dDurationMs": 4500,
+   "wWinId": 1,
+   "segs": [
+    {
+     "utf8": "Elke"
+    },
+    {
+     "utf8": " spaak",
+     "tOffsetMs": 300
+    },
+    {
+     "utf8": " gaat",
+     "tOffsetMs": 650
+    },
+    {
+     "utf8": " door",
+     "tOffsetMs": 900
+    },
+    {
+     "utf8": " de",
+     "tOffsetMs": 1150
+    },
+    {
+     "utf8": " flens",
+     "tOffsetMs": 1300
+    },
+    {
+     "utf8": " ,",
+     "tOffsetMs": 1700
+    },
+    {
+     "utf8": " van",
+     "tOffsetMs": 1900
+    },
+    {
+     "utf8": " buiten",
+     "tOffsetMs": 2100
+    },
+    {
+     "utf8": " .",
+     "tOffsetMs": 2600
+    }
+   ]
+  }
+ ]
+}

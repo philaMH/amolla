@@ -1,7 +1,6 @@
 // 실제 claude로 세그먼트 묶음 하나를 번역해 본다. 사용법: node bench/smoke.mjs [model]
 import { ClaudePool, findClaude } from '../host/pool.mjs';
-import { translateBatch } from '../host/translate.mjs';
-import { buildSystemPrompt } from '../host/prompt.mjs';
+import { configFor, translateBatch } from '../host/translate.mjs';
 
 const model = process.argv[2] || 'haiku';
 const pool = new ClaudePool({ claudeBin: findClaude() });
@@ -15,7 +14,7 @@ const segments = [
   { id: 7, text: 'v2.4.1 · 1,204 stars · MIT' },
 ];
 
-pool.warm({ model, effort: 'low', system: buildSystemPrompt('ko') }, 1);
+pool.warm(configFor({ model, effort: 'low', target: 'ko' }), 1);
 await new Promise((r) => setTimeout(r, 1500));
 
 const t0 = performance.now();

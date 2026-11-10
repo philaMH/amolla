@@ -1,7 +1,7 @@
 // Chrome 네이티브 메시징 stdio 프레이밍: 4바이트 리틀엔디언 길이 + UTF-8 JSON.
 // 호스트 → 브라우저 방향은 메시지 하나가 1MB를 넘으면 브라우저가 연결을 끊는다.
 
-export const MAX_OUTGOING_BYTES = 1024 * 1024;
+const MAX_OUTGOING_BYTES = 1024 * 1024;
 
 /** 들어오는 바이트 스트림을 메시지 단위로 잘라 onMessage에 넘기는 함수를 돌려준다. */
 export function createDecoder(onMessage, onError = () => {}) {

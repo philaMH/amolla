@@ -1,0 +1,321 @@
+{
+ "wireMagic": "pb3",
+ "pens": [
+  {}
+ ],
+ "wsWinStyles": [
+  {},
+  {
+   "mhModeHint": 2,
+   "juJustifCode": 0,
+   "sdScrollDir": 3
+  }
+ ],
+ "wpWinPositions": [
+  {},
+  {
+   "apPoint": 6,
+   "ahHorPos": 20,
+   "avVerPos": 100,
+   "rcRows": 2,
+   "ccCols": 40
+  }
+ ],
+ "events": [
+  {
+   "tStartMs": 0,
+   "dDurationMs": 120000,
+   "id": 1,
+   "wpWinPosId": 1,
+   "wsWinStyleId": 1
+  },
+  {
+   "tStartMs": 1000,
+   "dDurationMs": 4500,
+   "wWinId": 1,
+   "segs": [
+    {
+     "utf8": "Start"
+    },
+    {
+     "utf8": " with",
+     "tOffsetMs": 300
+    },
+    {
+     "utf8": " the",
+     "tOffsetMs": 500
+    },
+    {
+     "utf8": " hub",
+     "tOffsetMs": 650
+    },
+    {
+     "utf8": " in",
+     "tOffsetMs": 1000
+    },
+    {
+     "utf8": " your",
+     "tOffsetMs": 1150
+    },
+    {
+     "utf8": " left",
+     "tOffsetMs": 1400
+    },
+    {
+     "utf8": " hand.",
+     "tOffsetMs": 1700
+    }
+   ]
+  },
+  {
+   "tStartMs": 3390,
+   "dDurationMs": 2000,
+   "wWinId": 1,
+   "aAppend": 1,
+   "segs": [
+    {
+     "utf8": "\n"
+    }
+   ]
+  },
+  {
+   "tStartMs": 3400,
+   "dDurationMs": 4500,
+   "wWinId": 1,
+   "segs": [
+    {
+     "utf8": "Each"
+    },
+    {
+     "utf8": " spoke",
+     "tOffsetMs": 300
+    },
+    {
+     "utf8": " goes",
+     "tOffsetMs": 650
+    },
+    {
+     "utf8": " through",
+     "tOffsetMs": 900
+    },
+    {
+     "utf8": " the",
+     "tOffsetMs": 1250
+    },
+    {
+     "utf8": " flange",
+     "tOffsetMs": 1400
+    }
+   ]
+  },
+  {
+   "tStartMs": 5290,
+   "dDurationMs": 2000,
+   "wWinId": 1,
+   "aAppend": 1,
+   "segs": [
+    {
+     "utf8": "\n"
+    }
+   ]
+  },
+  {
+   "tStartMs": 5300,
+   "dDurationMs": 4500,
+   "wWinId": 1,
+   "segs": [
+    {
+     "utf8": "from"
+    },
+    {
+     "utf8": " the",
+     "tOffsetMs": 250
+    },
+    {
+     "utf8": " outside,",
+     "tOffsetMs": 400
+    },
+    {
+     "utf8": " and",
+     "tOffsetMs": 1100
+    },
+    {
+     "utf8": " you",
+     "tOffsetMs": 1300
+    },
+    {
+     "utf8": " want",
+     "tOffsetMs": 1450
+    },
+    {
+     "utf8": " the",
+     "tOffsetMs": 1700
+    }
+   ]
+  },
+  {
+   "tStartMs": 7290,
+   "dDurationMs": 2000,
+   "wWinId": 1,
+   "aAppend": 1,
+   "segs": [
+    {
+     "utf8": "\n"
+    }
+   ]
+  },
+  {
+   "tStartMs": 7300,
+   "dDurationMs": 4500,
+   "wWinId": 1,
+   "segs": [
+    {
+     "utf8": "heads"
+    },
+    {
+     "utf8": " to",
+     "tOffsetMs": 350
+    },
+    {
+     "utf8": " alternate.",
+     "tOffsetMs": 500
+    },
+    {
+     "utf8": " That",
+     "tOffsetMs": 1500
+    },
+    {
+     "utf8": " way",
+     "tOffsetMs": 1750
+    },
+    {
+     "utf8": " the",
+     "tOffsetMs": 2000
+    },
+    {
+     "utf8": " pull",
+     "tOffsetMs": 2150
+    }
+   ]
+  },
+  {
+   "tStartMs": 9890,
+   "dDurationMs": 2000,
+   "wWinId": 1,
+   "aAppend": 1,
+   "segs": [
+    {
+     "utf8": "\n"
+    }
+   ]
+  },
+  {
+   "tStartMs": 9900,
+   "dDurationMs": 4500,
+   "wWinId": 1,
+   "segs": [
+    {
+     "utf8": "on"
+    },
+    {
+     "utf8": " the",
+     "tOffsetMs": 150
+    },
+    {
+     "utf8": " hub",
+     "tOffsetMs": 300
+    },
+    {
+     "utf8": " stays",
+     "tOffsetMs": 650
+    },
+    {
+     "utf8": " even.",
+     "tOffsetMs": 1000
+    }
+   ]
+  },
+  {
+   "tStartMs": 59990,
+   "dDurationMs": 2000,
+   "wWinId": 1,
+   "aAppend": 1,
+   "segs": [
+    {
+     "utf8": "\n"
+    }
+   ]
+  },
+  {
+   "tStartMs": 60000,
+   "dDurationMs": 4500,
+   "wWinId": 1,
+   "segs": [
+    {
+     "utf8": "Now"
+    },
+    {
+     "utf8": " check",
+     "tOffsetMs": 300
+    },
+    {
+     "utf8": " the",
+     "tOffsetMs": 600
+    },
+    {
+     "utf8": " tension",
+     "tOffsetMs": 750
+    },
+    {
+     "utf8": " with",
+     "tOffsetMs": 1200
+    },
+    {
+     "utf8": " your",
+     "tOffsetMs": 1400
+    },
+    {
+     "utf8": " thumb.",
+     "tOffsetMs": 1600
+    }
+   ]
+  },
+  {
+   "tStartMs": 62990,
+   "dDurationMs": 2000,
+   "wWinId": 1,
+   "aAppend": 1,
+   "segs": [
+    {
+     "utf8": "\n"
+    }
+   ]
+  },
+  {
+   "tStartMs": 63000,
+   "dDurationMs": 4500,
+   "wWinId": 1,
+   "segs": [
+    {
+     "utf8": "A"
+    },
+    {
+     "utf8": " loose",
+     "tOffsetMs": 150
+    },
+    {
+     "utf8": " spoke",
+     "tOffsetMs": 500
+    },
+    {
+     "utf8": " sounds",
+     "tOffsetMs": 900
+    },
+    {
+     "utf8": " dull.",
+     "tOffsetMs": 1300
+    }
+   ]
+  }
+ ]
+}

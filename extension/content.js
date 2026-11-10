@@ -12,6 +12,7 @@
   globalThis.__mgsLoaded = true;
 
   const ATTR = 'data-mgs';
+  const OURS = '[data-mgs],[data-mgs-yt]'; // data-mgs-yt는 YouTube 자막 번역(yt-subs.js)이 넣은 노드다. 번역하지도 지우지도 않는다.
   const IS_TOP = window.top === window;
   const LETTER = /\p{L}/u;
   const TAG_RE = /<(\/?)([gxc])(\d+)(\/?)>/g;
@@ -36,7 +37,7 @@
     port: null,
     io: null,
     observers: [], // MutationObserver (문서 + 열린 shadow root)
-    shadowRoots: new Set(),
+    shadowRoots: new Map(), // shadow root → 그 안을 지켜보는 MutationObserver
     units: new Map(), // id → unit
     byParent: new WeakMap(), // 요소 전체가 한 단위일 때: 요소 → unit
     byNode: new WeakMap(), // 블록 사이에 낀 텍스트 묶음: 첫 노드 → unit
@@ -52,6 +53,8 @@
     batchSeq: 0,
     flushTimer: 0,
     rescanTimer: 0,
+    flushed: false, // 켠 뒤 첫 묶음을 보냈는지
+    titleTried: false, // 제목을 먼저 번역해 보려고 했는지
     error: null,
     failures: 0,
     toast: null,
@@ -64,14 +67,12 @@
 
   const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const unesc = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&');
-  const plainOf = (s) =>
-    unesc(s.replace(TAG_RE, (_m, _slash, kind) => (kind === 'x' ? ' ' : '')))
-      .replace(/\s+/g, ' ')
-      .trim();
-  const isOurs = (n) => n.nodeType === 1 && n.hasAttribute(ATTR);
+  const squash = (s) => s.replace(/\s+/g, ' ').trim();
+  const plainOf = (s) => squash(unesc(s.replace(TAG_RE, (_m, _slash, kind) => (kind === 'x' ? ' ' : ''))));
+  const isOurs = (n) => n.nodeType === 1 && (n.hasAttribute(ATTR) || n.hasAttribute('data-mgs-yt'));
   const inOurs = (n) => {
     const el = n.nodeType === 1 ? n : n.parentElement;
-    return Boolean(el?.closest?.(`[${ATTR}]`));
+    return Boolean(el?.closest?.(OURS));
   };
   const setStyle = (el, props) => {
     for (const [k, v] of Object.entries(props)) el.style.setProperty(k, v, 'important');
@@ -92,9 +93,11 @@
 
   let displayCache = new WeakMap();
   let inlineCache = new WeakMap();
+  let shadowCache = new WeakMap();
   function resetCaches() {
     displayCache = new WeakMap();
     inlineCache = new WeakMap();
+    shadowCache = new WeakMap();
   }
   function display(el) {
     let d = displayCache.get(el);
@@ -105,13 +108,23 @@
     return d;
   }
   // 닫힌 shadow root도 확장에서는 볼 수 있다. 이 API는 HTMLElement가 아니면(SVG 등) 예외를 던진다.
+  // attachShadow를 받는 요소는 사용자 정의 요소(이름에 '-')와 아래 태그뿐이다(DOM 표준).
+  const SHADOW_HOSTS = new Set(['article', 'aside', 'blockquote', 'body', 'div', 'footer', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'main', 'nav', 'p', 'section', 'span']);
   function shadowOf(el) {
-    if (!(el instanceof HTMLElement)) return null;
-    try {
-      return (chrome.dom?.openOrClosedShadowRoot ? chrome.dom.openOrClosedShadowRoot(el) : el.shadowRoot) || null;
-    } catch {
-      return el.shadowRoot || null;
+    const name = el.localName;
+    if (!SHADOW_HOSTS.has(name) && !name.includes('-')) return null;
+    let root = shadowCache.get(el);
+    if (root !== undefined) return root;
+    if (!(el instanceof HTMLElement)) root = null;
+    else {
+      try {
+        root = (chrome.dom?.openOrClosedShadowRoot ? chrome.dom.openOrClosedShadowRoot(el) : el.shadowRoot) || null;
+      } catch {
+        root = el.shadowRoot || null;
+      }
     }
+    shadowCache.set(el, root);
+    return root;
   }
   const isInlineDisplay = (d) => d.startsWith('inline') || d === 'contents' || d.startsWith('ruby');
   const isAtomic = (el) => ATOMIC.has(el.localName) || el.getAttribute('translate') === 'no' || el.classList.contains('notranslate');
@@ -119,7 +132,7 @@
   /** 부모 입장에서 이 자식이 무엇인가: ignore(없는 셈) | inline(문단의 일부) | block(따로 들어가 볼 것) | break(문단을 끊지만 들어가지 않음) */
   function kindOf(el) {
     const name = el.localName;
-    if (IGNORE.has(name) || el.hasAttribute(ATTR)) return 'ignore';
+    if (IGNORE.has(name) || isOurs(el)) return 'ignore';
     if (shadowOf(el)) return 'block'; // 웹 컴포넌트는 기본이 inline이지만 안에 글이 있으니 들어가 본다
     const d = display(el);
     if (d === 'none') return INLINE_TAGS.has(name) || ATOMIC.has(name) ? 'inline' : 'block';
@@ -160,7 +173,7 @@
         flat += node.nodeValue;
         return;
       }
-      if (node.nodeType !== 1 || node.hasAttribute(ATTR)) return;
+      if (node.nodeType !== 1 || isOurs(node)) return;
       if (IGNORE.has(node.localName) || display(node) === 'none') return;
       if (isAtomic(node) || !LETTER.test(node.textContent)) {
         // 글자도 그림도 없는 빈 껍데기는 버린다.
@@ -168,7 +181,7 @@
         map.push({ el: node, atomic: true });
         const n = map.length;
         const name = node.localName;
-        const text = node.textContent.replace(/\s+/g, ' ').trim();
+        const text = squash(node.textContent);
         // 글이 있는 조각(인라인 코드, 각주 번호)은 내용을 보여 줘야 모델이 조사와 어순을 맞춘다.
         const verbatim = text && text.length <= VERBATIM_MAX && !MEDIA.has(name) && !FORM_CONTROL.has(name) && !node.querySelector('img,svg,picture,video,canvas,iframe,input,button,select,textarea');
         out += verbatim ? `<c${n}>${esc(text)}</c${n}>` : `<x${n}/>`;
@@ -183,14 +196,14 @@
     };
     for (const n of nodes) walk(n);
 
-    let src = out.replace(/\s+/g, ' ').trim();
+    const src = squash(out);
     const plain = plainOf(src);
     if (plain.length < 2 || !LETTER.test(plain)) return null;
     if (/^(https?:\/\/|www\.)\S+$/i.test(plain)) return null;
     if (isTargetLanguage(plain, state.settings.target)) return null;
     if (src.length > MAX_CHARS) return null;
     if (map.length > MAX_TAGS) {
-      const text = flat.replace(/\s+/g, ' ').trim();
+      const text = squash(flat);
       return { src: esc(text), map: [], plain: text };
     }
     return { src, map, plain };
@@ -232,11 +245,16 @@
       plain: ser.plain,
       before: state.lastPlain,
       anchor,
-      status: 'new', // new → sent → done | same | error
+      status: 'new', // new → sent → done | same | error. 버린 단위는 dropped
+      sid: 0, // 보낸 요청 항목의 id
       wrap: null,
       inner: null,
-      text: null,
-      mode: null,
+      mode: null, // 지금 래퍼에 적용된 표시 방식. 번역을 기다리는 동안에는 inline이다
+      realMode: null, // 번역이 들어갈 때의 표시 방식. 처음 필요할 때 한 번 계산한다
+      pulse: null, // 기다리는 동안 깜빡이는 애니메이션
+      draftText: null, // 다듬기 전의 1차 번역
+      top: 0, // 보낼 순서를 정할 때 잰 화면 위치
+      visible: false,
       reinserts: 0,
     };
     state.lastPlain = ser.plain.slice(-300);
@@ -301,7 +319,7 @@
           scan(child);
         } catch (err) {
           // 한 구역에서 문제가 나도 나머지 페이지는 계속 번역한다.
-          console.debug('[merganser] 이 구역은 건너뜀:', err);
+          console.debug('[amolla] 이 구역은 건너뜀:', err);
         }
       }
     }
@@ -311,8 +329,7 @@
 
   function adoptShadow(root) {
     if (state.shadowRoots.has(root)) return;
-    state.shadowRoots.add(root);
-    observeMutations(root);
+    state.shadowRoots.set(root, observeMutations(root));
     scan(root);
   }
 
@@ -385,8 +402,7 @@
 
   function removeWrap(unit) {
     const wrap = unit.wrap;
-    unit.pulse?.cancel();
-    unit.pulse = null;
+    stopPulse(unit);
     unit.wrap = null; // 먼저 비워야 MutationObserver가 "남이 지웠다"고 오해하지 않는다
     unit.inner = null;
     unit.mode = null;
@@ -415,6 +431,14 @@
     unit.pulse = null;
   }
 
+  /** 래퍼를 번역이 들어갈 표시 방식으로 넣고 상태를 적는다. 넣을 자리가 없으면 false */
+  function show(unit, stateName) {
+    if (!ensureWrap(unit, (unit.realMode ||= modeFor(unit)))) return false;
+    applyStyle(unit); // 기다리는 표시나 1차 번역이 남긴 opacity를 지운다
+    unit.wrap.setAttribute('data-mgs-state', stateName);
+    return true;
+  }
+
   function renderPartial(unit, text) {
     if (unit.status !== 'sent') return;
     const clean = unesc(
@@ -425,9 +449,7 @@
     );
     if (!clean.trim()) return;
     stopPulse(unit);
-    if (!ensureWrap(unit, unit.realMode || (unit.realMode = modeFor(unit)))) return;
-    applyStyle(unit);
-    unit.wrap.setAttribute('data-mgs-state', 'partial');
+    if (!show(unit, 'partial')) return;
     unit.inner.textContent = clean;
   }
 
@@ -500,11 +522,8 @@
     stopPulse(unit);
     unit.draftText = text;
     if (plainOf(text) === unit.plain) return;
-    const mode = unit.realMode || (unit.realMode = modeFor(unit));
-    if (!ensureWrap(unit, mode)) return;
-    applyStyle(unit);
+    if (!show(unit, 'draft')) return;
     setStyle(unit.inner, { opacity: '0.55' });
-    unit.wrap.setAttribute('data-mgs-state', 'draft');
     unit.inner.replaceChildren(buildFragment(text, unit.map));
   }
 
@@ -514,16 +533,22 @@
     if (plainOf(text) === unit.plain) {
       unit.status = 'same';
       removeWrap(unit);
+      settleAnchor(unit);
       return;
     }
-    const mode = unit.realMode || (unit.realMode = modeFor(unit));
-    if (!ensureWrap(unit, mode)) return;
-    applyStyle(unit);
-    unit.wrap.setAttribute('data-mgs-state', 'done');
+    if (!show(unit, 'done')) return;
     unit.inner.replaceChildren(buildFragment(text, unit.map));
-    unit.text = text;
     unit.status = 'done';
     remember(unit, text);
+    settleAnchor(unit);
+  }
+
+  /** 이 앵커에 걸린 단위가 모두 끝났으면 더 지켜보지 않는다. 새 단위가 생기면 makeUnit이 다시 observe한다. */
+  function settleAnchor(unit) {
+    const set = state.byAnchor.get(unit.anchor);
+    if (!set) return;
+    for (const u of set) if (u.status !== 'done' && u.status !== 'same') return;
+    state.io?.unobserve(unit.anchor);
   }
 
   /** 제목(h1) 하나와 앞쪽 본문 두 개를 기억해 둔다. */
@@ -759,8 +784,6 @@
         }
         return;
       }
-      requeue(units);
-      state.ready.clear();
       fail(msg.error || { code: 'error', message: 'translation failed' });
     }
   }
@@ -781,7 +804,7 @@
 
   function fail(error) {
     state.error = error;
-    for (const unit of state.units.values()) if (unit.status === 'sent') requeue([unit]);
+    requeue(state.units.values()); // 보내 놓고 답을 못 받은 단위를 되돌린다
     state.ready.clear();
     if (IS_TOP) showToast(ERROR_TEXT[error.code] || `번역하지 못했습니다: ${error.message || error.code}`, error.code !== 'reloaded');
   }
@@ -837,7 +860,7 @@
   function observeMutations(root) {
     const mo = new MutationObserver(onMutations);
     mo.observe(root, { childList: true, subtree: true, characterData: true });
-    state.observers.push(mo);
+    return mo;
   }
 
   function onMutations(records) {
@@ -877,6 +900,12 @@
       if (!covered) scan(root);
     }
     for (const unit of state.units.values()) if (!unit.anchor.isConnected) drop(unit);
+    // 페이지에서 떨어져 나간 컴포넌트의 shadow root는 놓아 준다. 다시 붙으면 scan이 새로 받아들인다.
+    for (const [root, mo] of state.shadowRoots) {
+      if (root.host.isConnected) continue;
+      mo.disconnect();
+      state.shadowRoots.delete(root);
+    }
   }
 
   // ---------- 켜기 / 끄기 ----------
@@ -897,7 +926,7 @@
     state.lastPlain = '';
     state.io = new IntersectionObserver(onIntersect, { rootMargin: '300px 0px 120% 0px' });
     resetCaches();
-    observeMutations(document.documentElement);
+    state.observers.push(observeMutations(document.documentElement));
     scan(document.body);
   }
 
@@ -911,6 +940,7 @@
     state.flushTimer = 0;
     state.rescanTimer = 0;
     for (const mo of state.observers) mo.disconnect();
+    for (const mo of state.shadowRoots.values()) mo.disconnect();
     state.observers = [];
     state.io?.disconnect();
     state.io = null;
@@ -923,7 +953,7 @@
       removeWrap(unit);
     }
     // 혹시 남은 래퍼까지 지운다.
-    for (const root of [document, ...state.shadowRoots]) root.querySelectorAll(`[${ATTR}]`).forEach((n) => n.remove());
+    for (const root of [document, ...state.shadowRoots.keys()]) root.querySelectorAll(`[${ATTR}]`).forEach((n) => n.remove());
     hideToast();
     state.units.clear();
     state.byAnchor.clear();
