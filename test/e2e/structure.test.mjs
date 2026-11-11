@@ -298,13 +298,13 @@ describe('번역 지침', () => {
 
     const popup = await b.popup(page);
     await popup.waitForSelector('#toggle:not([disabled])');
-    await popup.fill('#instructions', 'merganser는 비오리로 옮긴다.');
+    await popup.fill('#instructions', 'latency는 지연 시간으로 옮긴다.');
     await popup.dispatchEvent('#instructions', 'change');
-    await popup.waitForFunction(async () => (await chrome.storage.local.get('settings')).settings?.instructions === 'merganser는 비오리로 옮긴다.');
+    await popup.waitForFunction(async () => (await chrome.storage.local.get('settings')).settings?.instructions === 'latency는 지연 시간으로 옮긴다.');
 
     await b.toggle(page);
     await page.waitForSelector('#instr > [data-mgs="t"][data-mgs-state="done"]');
-    assert.match(await wrapIn(page, '#instr'), /^\[가:imerganser는 비오리로 옮긴다\.\] /);
+    assert.match(await wrapIn(page, '#instr'), /^\[가:ilatency는 지연 시간으로 옮긴다\.\] /);
     await b.toggle(page);
     await b.settings({ instructions: '' });
     await popup.close();

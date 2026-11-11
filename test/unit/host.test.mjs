@@ -4,11 +4,6 @@ import { createDecoder, encode } from '../../host/protocol.mjs';
 import { SegmentParser, buildSystemPrompt, buildUserMessage, checkTags, hasForeignScript, validate } from '../../host/prompt.mjs';
 import { translateBatch, translateHedged, createFakeBackend } from '../../host/translate.mjs';
 import { classify } from '../../host/pool.mjs';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { removeLegacy } from '../../host/install.mjs';
 
 test('프레이밍: 조각나서 들어와도 메시지 단위로 복원한다', () => {
   const msgs = [{ type: 'hello' }, { type: 'seg', text: '한글과 emoji 🙂' }, { n: 3 }];
@@ -80,13 +75,13 @@ test('프롬프트: 대상 언어와 페이지 맥락이 들어간다', () => {
   assert.match(buildSystemPrompt('ko', { tone: 'polite' }), /polite formal style/);
   assert.match(buildSystemPrompt('ko'), /Habits of translated Korean to avoid/);
   assert.doesNotMatch(buildSystemPrompt('ko'), /<instructions>/);
-  assert.match(buildSystemPrompt('ko', { instructions: '  merganser는 비오리로 옮긴다.  ' }), /<instructions>\nmerganser는 비오리로 옮긴다\.\n<\/instructions>/);
+  assert.match(buildSystemPrompt('ko', { instructions: '  latency는 지연 시간으로 옮긴다.  ' }), /<instructions>\nlatency는 지연 시간으로 옮긴다\.\n<\/instructions>/);
   assert.ok(buildSystemPrompt('ko', { instructions: 'x'.repeat(5000) }).length < buildSystemPrompt('ko').length + 1800, '지침은 1500자로 자른다');
   assert.throws(() => buildSystemPrompt('xx'), /unsupported/);
   const msg = buildUserMessage([{ id: 1, text: 'A &lt;b&gt;' }], { title: 'T "q"', site: 'example.com/a', before: 'prev' });
   assert.equal(msg, '<page title="T &quot;q&quot;" site="example.com/a"/>\n<context>prev</context>\n<s id="1">A &lt;b&gt;</s>');
-  const withMemory = buildUserMessage([{ id: 1, text: 'x' }], { memory: [{ src: 'Common <merganser>', tgt: '비오리' }], retry: ['script', 'nope'] });
-  assert.match(withMemory, /<memory>\n<m><src>Common &lt;merganser&gt;<\/src><tgt>비오리<\/tgt><\/m>\n<\/memory>/);
+  const withMemory = buildUserMessage([{ id: 1, text: 'x' }], { memory: [{ src: 'Network <latency>', tgt: '지연 시간' }], retry: ['script', 'nope'] });
+  assert.match(withMemory, /<memory>\n<m><src>Network &lt;latency&gt;<\/src><tgt>지연 시간<\/tgt><\/m>\n<\/memory>/);
   assert.equal((withMemory.match(/<retry>/g) || []).length, 1);
 });
 
@@ -214,27 +209,4 @@ test('급한 묶음: 두 번 보내 첫 줄을 먼저 내놓은 쪽만 쓰고, �
   const pending = translateHedged({ backend, model: 'sonnet', target: 'ko', mode: 'subs', segments: [{ id: 1, text: 'One' }], onSegment: () => {}, signal: ctl.signal });
   ctl.abort();
   await assert.rejects(pending, { code: 'cancelled' });
-});
-
-test('설치: 옛 이름의 등록은 이 폴더에서 만든 것과 실행 스크립트가 없어진 것만 지운다', () => {
-  const generated = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'host', '.generated');
-  const register = (launcher) => {
-    const dir = mkdtempSync(join(tmpdir(), 'amolla-hosts-'));
-    writeFileSync(join(dir, 'dev.merganser.host.json'), JSON.stringify({ name: 'dev.merganser.host', path: launcher }));
-    return dir;
-  };
-  const left = (dir) => existsSync(join(dir, 'dev.merganser.host.json'));
-  const ours = register(join(generated, 'merganser-host-unit-test'));
-  const gone = register(join(tmpdir(), 'no-such-checkout', 'host', '.generated', 'merganser-host'));
-  const elsewhere = register(process.execPath); // 다른 폴더에 있고 아직 실행할 수 있는 스크립트
-  const empty = mkdtempSync(join(tmpdir(), 'amolla-hosts-'));
-  try {
-    assert.equal(removeLegacy(ours).length, 1);
-    assert.equal(removeLegacy(gone).length, 1);
-    assert.deepEqual(removeLegacy(elsewhere), [], '다른 폴더의 옛 버전이 쓰고 있을 수 있다');
-    assert.deepEqual(removeLegacy(empty), []);
-    assert.deepEqual([left(ours), left(gone), left(elsewhere)], [false, false, true]);
-  } finally {
-    for (const dir of [ours, gone, elsewhere, empty]) rmSync(dir, { recursive: true, force: true });
-  }
 });

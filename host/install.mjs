@@ -10,16 +10,14 @@
 //
 // 하는 일은 두 가지다. (1) node와 claude의 절대 경로를 박은 실행 스크립트를 host/.generated에 만들고
 // (2) 브라우저별 NativeMessagingHosts 폴더에 그 스크립트를 가리키는 JSON 한 개를 쓴다.
-// 이름을 바꾸기 전(dev.merganser.host)에 이 폴더에서 등록한 파일이 남아 있으면 설치하거나 해제할 때 같이 지운다.
 
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findClaude } from './pool.mjs';
 
 const HOST_NAME = 'dev.amolla.host';
-const LEGACY_HOST_NAMES = ['dev.merganser.host']; // 프로젝트 이름을 amolla로 바꾸기 전의 등록 이름
 export const EXTENSION_ID = 'mkomfadkgnmloejdefeeenbpmbclbhlk'; // extension/manifest.json의 key에서 나오는 고정 ID
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -99,30 +97,6 @@ export function writeManifest(hostsDir, launcher) {
   return file;
 }
 
-/**
- * 옛 이름으로 남은 등록 파일을 지운다. 이 폴더에서 등록한 것(실행 스크립트가 여기 host/.generated 아래에 있다)과
- * 가리키는 실행 스크립트가 이미 없어진 것만 지운다. 다른 폴더에 받아 둔 옛 버전이 쓰고 있는 등록은 건드리지 않는다.
- * @returns {string[]} 지운 등록 파일
- */
-export function removeLegacy(hostsDir) {
-  const removed = [];
-  for (const name of LEGACY_HOST_NAMES) {
-    const file = join(hostsDir, `${name}.json`);
-    let launcher;
-    try {
-      launcher = String(JSON.parse(readFileSync(file, 'utf8')).path || '');
-    } catch {
-      continue; // 등록 파일이 없거나 읽을 수 없다
-    }
-    const ours = dirname(launcher) === join(here, '.generated');
-    if (!ours && existsSync(launcher)) continue;
-    rmSync(file);
-    if (ours) rmSync(launcher, { force: true });
-    removed.push(file);
-  }
-  return removed;
-}
-
 function main(argv) {
   const has = (f) => argv.includes(f);
   const dirArg = has('--dir') ? resolve(argv[argv.indexOf('--dir') + 1]) : null;
@@ -147,7 +121,6 @@ function main(argv) {
         rmSync(file);
         console.log(`해제  ${name.padEnd(16)} ${file}`);
       }
-      for (const old of removeLegacy(dir)) console.log(`해제  ${name.padEnd(16)} ${old} (옛 이름)`);
     }
     return 0;
   }
@@ -167,7 +140,6 @@ function main(argv) {
   console.log(`실행 스크립트  ${launcher}`);
   for (const [name, dir] of targets) {
     console.log(`등록  ${name.padEnd(16)} ${writeManifest(dir, launcher)}`);
-    for (const old of removeLegacy(dir)) console.log(`삭제  ${name.padEnd(16)} ${old} (옛 이름의 등록)`);
   }
   console.log(`\n확장 ID는 ${EXTENSION_ID}로 고정돼 있다. 이 저장소 폴더를 옮기면 다시 설치해야 한다.`);
   return 0;
