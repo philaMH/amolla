@@ -1,13 +1,15 @@
 // 서비스 워커. 탭별 번역 상태, 네이티브 호스트 연결, 요청 큐, 번역 캐시, 사용량 집계를 맡는다.
 //
 // 콘텐츠 스크립트는 번역할 문단 묶음을 포트로 보내기만 한다. 여기서 캐시에 있는 문단은 바로 돌려주고,
-// 없는 문단만 호스트(= claude CLI)로 보낸다. 다시 방문한 페이지는 호스트를 아예 깨우지 않는다.
+// 없는 문단만 호스트로 보낸다. 호스트는 고른 서비스(provider)의 CLI를 부른다. 다시 방문한 페이지는 호스트를 아예 깨우지 않는다.
 
 const HOST = 'dev.amolla.host';
 const DEFAULTS = Object.freeze({
   target: 'ko',
+  provider: 'claude', // 번역에 쓸 서비스. 호스트가 아는 것 가운데 하나(claude, codex, gemini)
   // 자연스러움과 정확도 비교(eval/natural.mjs)에서 Sonnet이 Haiku를 20번 중 15번 이겼고 오역이 적었다. Haiku는 두 배쯤 빠르다.
   model: 'sonnet',
+  modelByProvider: {}, // 서비스마다 마지막으로 고른 모델. 서비스를 바꿨다 돌아오면 그 모델로 돌아온다.
   effort: 'low',
   tone: 'plain', // 한국어 문체: plain(-다) | polite(-습니다)
   instructions: '', // 사용자가 팝업에 적는 번역 지침. 시스템 프롬프트 끝에 붙는다.
@@ -29,15 +31,28 @@ const CACHE_MAX = 60_000;
 // ---------- 설정 ----------
 
 let settingsCache = null;
+/** 호스트가 알려 준 서비스 목록. 팝업을 열자마자 그릴 수 있게 저장해 두고, 설정과 함께 읽는다. */
+let providersCache = [];
 async function getSettings() {
   if (!settingsCache) {
-    const { settings } = await chrome.storage.local.get('settings');
+    const { settings, providers } = await chrome.storage.local.get(['settings', 'providers']);
     settingsCache = { ...DEFAULTS, ...(settings || {}) };
+    providersCache = providers || [];
   }
   return settingsCache;
 }
-/** 콘텐츠 스크립트와 팝업에 넘길 때는 자동값을 풀어서 준다. */
-const resolved = (s) => ({ ...s, consistency: s.consistency ?? s.model !== 'haiku' });
+/** 새 목록에 버전이나 모델이 없으면(hello의 가벼운 목록) 전에 받아 둔 값을 남긴다. */
+async function rememberProviders(list) {
+  await getSettings();
+  const old = new Map(providersCache.map((p) => [p.id, p]));
+  providersCache = list.map((p) => ({ ...old.get(p.id), ...p }));
+  await chrome.storage.local.set({ providers: providersCache });
+}
+/** 콘텐츠 스크립트와 팝업에 넘길 때는 자동값을 풀어서 주고, 오류 안내에 쓸 서비스 이름을 붙인다. getSettings 뒤에 부른다. */
+function resolved(s) {
+  const p = providersCache.find((x) => x.id === s.provider);
+  return { ...s, consistency: s.consistency ?? s.model !== 'haiku', providerLabel: p?.label || s.provider, providerCli: p?.cli || null, providerConnect: p?.connect || null };
+}
 async function patchSettings(patch) {
   const next = { ...(await getSettings()), ...patch };
   settingsCache = next;
@@ -106,6 +121,9 @@ let port = null;
 let hostInfo = null; // 마지막 hello 응답
 let helloWaiters = [];
 let statusWaiters = [];
+let providersWaiters = [];
+const loginWaiters = new Map(); // 서비스 id → 로그인이 끝나기를 기다리는 함수들. 사용자가 브라우저에서 마칠 때까지 몇 분 걸릴 수 있다.
+let logoutWaiters = [];
 let idleTimer = null;
 const requests = new Map(); // 요청 id → { onSeg, onPartial, resolve, reject }
 let nextRequestId = 1;
@@ -136,8 +154,14 @@ function connectHost() {
     hostInfo = null;
     for (const w of helloWaiters) w.reject(err);
     helloWaiters = [];
-    for (const w of statusWaiters) w(null);
+    for (const w of statusWaiters) w.resolve(null);
+    for (const w of providersWaiters) w(null);
+    for (const waiters of loginWaiters.values()) for (const w of waiters) w({ done: true, ok: false, code: err.code, message: err.message });
+    for (const w of logoutWaiters) w(null);
     statusWaiters = [];
+    providersWaiters = [];
+    loginWaiters.clear();
+    logoutWaiters = [];
     for (const [, r] of requests) r.reject(err);
     requests.clear();
   });
@@ -161,7 +185,7 @@ function ensureHost() {
 function touchHost() {
   clearTimeout(idleTimer);
   idleTimer = setTimeout(() => {
-    if (requests.size || queue.length || inflight) return touchHost();
+    if (requests.size || queue.length || inflight || loginWaiters.size) return touchHost(); // 로그인을 기다리는 동안에는 끊지 않는다
     if (!port) return;
     port.disconnect();
     port = null;
@@ -174,13 +198,35 @@ function onHostMessage(msg) {
   if (msg.type === 'hello') {
     hostInfo = msg;
     chrome.storage.local.set({ promptVersion: msg.promptVersion, subsVersion: msg.subsVersion ?? 0 });
+    if (Array.isArray(msg.providers)) void rememberProviders(msg.providers);
     for (const w of helloWaiters) w.resolve(msg);
     helloWaiters = [];
     return;
   }
   if (msg.type === 'status') {
-    for (const w of statusWaiters) w(msg);
-    statusWaiters = [];
+    // 팝업에서 서비스를 연달아 바꾸면 답이 여럿 오간다. 물어본 서비스의 답만 받는다.
+    const mine = statusWaiters.filter((w) => w.provider === msg.provider);
+    statusWaiters = statusWaiters.filter((w) => w.provider !== msg.provider);
+    for (const w of mine) w.resolve(msg);
+    return;
+  }
+  if (msg.type === 'providers') {
+    for (const w of providersWaiters) w(msg);
+    providersWaiters = [];
+    return;
+  }
+  if (msg.type === 'login') {
+    // 호스트가 로그인 주소를 주면 지금 쓰는 브라우저에 탭으로 연다. OpenAI의 인증 주소만 연다.
+    if (typeof msg.url === 'string' && loginWaiters.has(msg.provider) && msg.url.startsWith('https://auth.openai.com/')) void chrome.tabs.create({ url: msg.url });
+    if (!msg.done) return;
+    const waiters = loginWaiters.get(msg.provider) || [];
+    loginWaiters.delete(msg.provider);
+    for (const w of waiters) w(msg);
+    return;
+  }
+  if (msg.type === 'logout') {
+    for (const w of logoutWaiters) w(msg);
+    logoutWaiters = [];
     return;
   }
   const r = requests.get(msg.id);
@@ -199,12 +245,12 @@ function onHostMessage(msg) {
 async function warmHost(settings, mode) {
   try {
     await ensureHost();
-    port?.postMessage({ type: 'warm', model: settings.model, effort: settings.effort, target: settings.target, tone: settings.tone, instructions: settings.instructions, mode, n: 2 });
+    port?.postMessage({ type: 'warm', provider: settings.provider, model: settings.model, effort: settings.effort, target: settings.target, tone: settings.tone, instructions: settings.instructions, mode, n: 2 });
     touchHost();
   } catch {}
 }
 
-/** 번역을 쓰는 중이면(최근 10분) 다음 페이지에서 단축키를 누르기 전에 claude 프로세스를 띄워 둔다. */
+/** 번역을 쓰는 중이면(최근 10분) 다음 페이지에서 단축키를 누르기 전에 CLI 프로세스를 띄워 둔다. */
 async function warmIfRecent(settings) {
   const { lastTranslateAt = 0 } = await chrome.storage.session.get('lastTranslateAt');
   if (Date.now() - lastTranslateAt < 10 * 60_000) void warmHost(settings);
@@ -216,12 +262,56 @@ async function hostStatus() {
   } catch (err) {
     return { ok: false, error: err };
   }
-  const status = await new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(null), 6000);
-    statusWaiters.push((s) => (clearTimeout(timer), resolve(s)));
-    port?.postMessage({ type: 'status' });
+  const { provider } = await getSettings();
+  const ask = (msg, ms, wait) =>
+    new Promise((resolve) => {
+      const timer = setTimeout(() => resolve(null), ms);
+      wait((answer) => (clearTimeout(timer), resolve(answer)));
+      port?.postMessage(msg);
+    });
+  // 서비스 목록은 CLI마다 버전과 모델을 물어야 해서 로그인 상태보다 늦게 온다.
+  const [status, detail] = await Promise.all([
+    ask({ type: 'status', provider }, 6000, (resolve) => statusWaiters.push({ provider, resolve })),
+    ask({ type: 'providers' }, 12_000, (resolve) => providersWaiters.push(resolve)),
+  ]);
+  if (detail?.providers) await rememberProviders(detail.providers);
+  return { ok: true, info: hostInfo, status, providers: providersCache };
+}
+
+/**
+ * 그 서비스의 로그인을 시작하고 끝날 때까지 기다린다. CLI 서비스는 CLI가 그 회사의 로그인 화면을 열고,
+ * ChatGPT는 호스트가 준 주소를 탭으로 연다. 토큰은 확장으로 오지 않는다.
+ */
+async function connectProvider(provider) {
+  try {
+    await ensureHost();
+  } catch (error) {
+    return { ok: false, code: error.code, message: error.message };
+  }
+  const result = await new Promise((resolve) => {
+    const first = !loginWaiters.has(provider);
+    loginWaiters.set(provider, [...(loginWaiters.get(provider) || []), resolve]);
+    if (first) port?.postMessage({ type: 'login', provider });
+    touchHost();
   });
-  return { ok: true, info: hostInfo, status };
+  // 연결되면 모델 목록이 생긴다. 팝업이 닫혀 있어도 다음에 열 때 바로 보이게 받아 둔다.
+  if (result.ok) await hostStatus();
+  return { ok: result.ok === true, plan: result.plan !== false, code: result.code || null, message: result.message || null };
+}
+
+async function disconnectProvider(provider) {
+  try {
+    await ensureHost();
+  } catch (error) {
+    return { ok: false };
+  }
+  const result = await new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), 15_000);
+    logoutWaiters.push((answer) => (clearTimeout(timer), resolve(answer)));
+    port?.postMessage({ type: 'logout', provider });
+  });
+  await hostStatus();
+  return { ok: result?.ok === true, revoked: result?.revoked === true };
 }
 
 /**
@@ -289,6 +379,8 @@ async function sha(text) {
   return out;
 }
 const cacheKey = (promptVersion, model, target, tone, instructions, polish, text) => sha(`${promptVersion}\n${model}\n${target}\n${tone}\n${instructions}\n${polish ? 'polish' : ''}\n${text}`);
+/** 캐시 키의 모델 자리에 서비스를 함께 넣는다. claude는 서비스를 고르기 전에 저장한 번역을 그대로 쓰도록 모델 이름만 쓴다. */
+const cacheModel = (provider, model) => (provider === 'claude' ? model : `${provider}:${model}`);
 
 async function cacheGetMany(keys) {
   const store = (await db()).transaction('t', 'readonly').objectStore('t');
@@ -371,7 +463,7 @@ chrome.runtime.onConnect.addListener((cport) => {
 
 async function handleBatch(msg, { post, live, isOpen }) {
   const settings = await getSettings();
-  const { model, effort, target, tone } = settings;
+  const { provider, model, effort, target, tone } = settings;
   const instructions = String(settings.instructions || '').trim().slice(0, 1500);
   // 영상 자막(mode: 'subs')은 자막 프롬프트로 번역한다. 문체 설정과 다듬기는 쓰지 않으므로 캐시 키에서도 뺀다.
   const subs = msg.mode === 'subs';
@@ -389,7 +481,7 @@ async function handleBatch(msg, { post, live, isOpen }) {
   }
 
   const items = msg.items;
-  const keys = await Promise.all(items.map((it) => cacheKey(subs ? `subs${subsVersion}` : promptVersion, model, target, subs ? '' : tone, instructions, polish, it.text)));
+  const keys = await Promise.all(items.map((it) => cacheKey(subs ? `subs${subsVersion}` : promptVersion, cacheModel(provider, model), target, subs ? '' : tone, instructions, polish, it.text)));
   const hits = await cacheGetMany(keys);
   const misses = [];
   let cached = 0;
@@ -411,7 +503,7 @@ async function handleBatch(msg, { post, live, isOpen }) {
       await ensureHost();
       if (!isOpen()) return; // 호스트를 기다리는 사이에 페이지가 떠났다. 보내 봐야 받을 곳이 없다.
       const { id, done } = hostTranslate(
-        { model, effort, target, tone, instructions, polish, mode, hedge: subs && msg.hedge === true, segments, context: msg.context },
+        { provider, model, effort, target, tone, instructions, polish, mode, hedge: subs && msg.hedge === true, segments, context: msg.context },
         {
           onSeg: (s) => {
             const it = misses[s.sid - 1];
@@ -486,11 +578,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           const settings = await getSettings();
           const page = await queryPage(msg.tabId);
           const { usage = {} } = await chrome.storage.local.get('usage');
-          return { settings: resolved(settings), page, usage: usage[today()] || null };
+          return { settings: resolved(settings), page, usage: usage[today()] || null, providers: providersCache };
         })(),
       );
     case 'popup:host':
       return reply(hostStatus());
+    case 'popup:connect':
+      return reply(connectProvider(String(msg.provider)));
+    case 'popup:disconnect':
+      return reply(disconnectProvider(String(msg.provider)));
     case 'popup:toggle':
       return reply(toggleTab(msg.tabId));
     case 'popup:settings':

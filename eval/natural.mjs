@@ -4,6 +4,7 @@
 //   node eval/natural.mjs translate --split test --variants v5:sonnet:low,current:sonnet:low
 //   node eval/natural.mjs judge --split test --base v5-sonnet-low --variants current-sonnet-low
 //   node eval/natural.mjs show --id user#0 --variants v5-sonnet-low,current-sonnet-low
+//   node eval/natural.mjs translate --provider codex --variants current:gpt-6.1-sol:low   다른 서비스로 번역 (채점은 Claude)
 //
 // 후보는 "프롬프트:모델:effort"로 쓴다. 프롬프트 이름은 eval/natural/variants.mjs에 있고,
 // polish는 현재 프롬프트로 번역한 뒤 다듬는 호출을 한 번 더 하는 2단계 방식이다(제품의 "한 번 더 다듬기").
@@ -11,7 +12,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ClaudePool, findClaude } from '../host/pool.mjs';
+import { openBackend } from '../host/providers/index.mjs';
 import { translateBatch } from '../host/translate.mjs';
 import { SegmentParser, buildPolishMessage } from '../host/prompt.mjs';
 import { errorCount, judgeAB, tally } from './judge.mjs';
@@ -36,7 +37,10 @@ const median = (a) => (a.length ? [...a].sort((x, y) => x - y)[Math.floor(a.leng
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const unesc = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 
-const pool = new ClaudePool({ claudeBin: findClaude(), timeoutMs: 240_000 });
+// 번역은 --provider로 고른 서비스가 한다(기본 claude). 채점은 서비스끼리 비교할 수 있게 늘 Claude가 한다.
+const translator = openBackend(arg('provider', 'claude'), { timeoutMs: 240_000 });
+let judgePool = null;
+const judge = () => (judgePool ||= translator.name === 'claude' ? translator : openBackend('claude', { timeoutMs: 240_000 }));
 
 async function lanes(jobs, n = 3) {
   let next = 0;
@@ -58,7 +62,7 @@ async function translateVariant(spec) {
   const [prompt, model, effort = 'low'] = spec.split(':');
   const system = POLISH[prompt] ? PROMPTS.current(tone) : PROMPTS[prompt]?.(tone);
   if (!system) throw new Error(`unknown prompt: ${prompt}`);
-  const backend = { run: (config, text, opts) => pool.run({ ...config, system }, text, opts) };
+  const backend = { run: (config, text, opts) => translator.run({ ...config, system }, text, opts) };
 
   // 실제 페이지처럼 같은 글에서 온 문단끼리 한 요청에 묶는다.
   const groups = new Map();
@@ -84,7 +88,7 @@ async function translateVariant(spec) {
       let cost = res.usage.costUsd;
       if (POLISH[prompt]) {
         const msg = buildPolishMessage(segments.map((s) => ({ ...s, draft: got.get(s.id) || '' })));
-        const r = await pool.run({ model, effort, system: POLISH[prompt](tone) }, msg);
+        const r = await translator.run({ model, effort, system: POLISH[prompt](tone) }, msg);
         for (const seg of new SegmentParser().push(r.text).done) got.set(seg.id, seg.text);
         outTokens += r.usage.out;
         cost += r.usage.costUsd;
@@ -151,7 +155,7 @@ async function judgePair(baseName, variantName) {
   const variant = load(variantName);
   const items = passages.filter((p) => base.get(p.id) && variant.get(p.id));
   const rows = await judgeAB({
-    pool,
+    pool: judge(),
     model: arg('judge', 'opus'),
     system: JUDGE,
     items,
@@ -195,5 +199,6 @@ try {
     console.log('usage: node eval/natural.mjs translate|judge|show ...');
   }
 } finally {
-  pool.dispose();
+  translator.dispose();
+  judgePool?.dispose();
 }

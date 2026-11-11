@@ -5,6 +5,7 @@
 //   node eval/subs.mjs judge --video NBXu6Z9Fw_M --base yt --variants subs-sonnet
 //   node eval/subs.mjs speed --video NBXu6Z9Fw_M --variants yt,cue-sonnet,subs-sonnet
 //   node eval/subs.mjs show --video NBXu6Z9Fw_M --from 60 --variants yt,subs-sonnet
+//   node eval/subs.mjs translate --provider codex --video NBXu6Z9Fw_M --variants subs:gpt-6.1-sol   다른 서비스로 번역 (채점은 Claude)
 //
 // 방식
 //   subs:모델   제품과 같은 경로. 문장 단위로 다시 끊고(extension/yt-cues.js) 자막 프롬프트로 번역한다.
@@ -17,7 +18,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ClaudePool, findClaude } from '../host/pool.mjs';
+import { openBackend } from '../host/providers/index.mjs';
 import { translateBatch } from '../host/translate.mjs';
 import { errorCount, judgeAB, tally } from './judge.mjs';
 
@@ -49,7 +50,10 @@ const rawCues = (data) =>
     .filter((e) => e.segs && !e.aAppend && e.tStartMs < limitMs)
     .map((e) => ({ start: e.tStartMs, dur: e.dDurationMs, text: e.segs.map((s) => s.utf8 || '').join('').replace(/\s+/g, ' ').trim() }));
 
-const pool = new ClaudePool({ claudeBin: findClaude(), timeoutMs: 240_000 });
+// 번역은 --provider로 고른 서비스가 한다(기본 claude). 채점은 서비스끼리 비교할 수 있게 늘 Claude가 한다.
+const translator = openBackend(arg('provider', 'claude'), { timeoutMs: 240_000 });
+let judgePool = null;
+const judge = () => (judgePool ||= translator.name === 'claude' ? translator : openBackend('claude', { timeoutMs: 240_000 }));
 
 /** 묶음 하나의 사용량과 시간을 더해 둔다. */
 function createLedger() {
@@ -79,7 +83,7 @@ async function translateSubs(model, meta) {
     const job = plan.take(units[first].start, Infinity);
     if (!job) break;
     const res = await translateBatch({
-      backend: pool,
+      backend: translator,
       model,
       effort: 'low',
       target: 'ko',
@@ -104,7 +108,7 @@ async function translateCues(model, meta) {
   for (let i = 0; i < cues.length; i += 14) {
     const part = cues.slice(i, i + 14);
     const res = await translateBatch({
-      backend: pool,
+      backend: translator,
       model,
       effort: 'low',
       target: 'ko',
@@ -178,7 +182,7 @@ async function judgePair(baseName, variantName) {
   const variant = load(variantName);
   const items = windows();
   const rows = await judgeAB({
-    pool,
+    pool: judge(),
     model: arg('judge', 'opus'),
     system: JUDGE,
     items,
@@ -238,5 +242,6 @@ try {
     console.log('usage: node eval/subs.mjs translate|judge|speed|show --video <id> ...');
   }
 } finally {
-  pool.dispose();
+  translator.dispose();
+  judgePool?.dispose();
 }

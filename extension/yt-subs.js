@@ -37,11 +37,20 @@
     host_forbidden: '로컬 호스트가 이 확장을 허용하지 않습니다. node host/install.mjs를 다시 실행하세요.',
     host_exited: '로컬 호스트가 시작되지 못했습니다. node host/install.mjs를 다시 실행하세요.',
     host_timeout: '로컬 호스트가 응답하지 않습니다.',
-    claude_not_found: 'claude CLI를 찾지 못했습니다.',
-    auth: 'Claude 로그인이 필요합니다. 터미널에서 claude를 실행해 로그인하세요.',
-    limit: 'Claude 구독 사용 한도에 도달했습니다.',
-    overloaded: 'Claude 서버가 혼잡합니다. 잠시 뒤 자막 번역을 다시 켜세요.',
+    // 아래는 고른 서비스에 따라 달라진다. p는 서비스 이름(Claude, ChatGPT 등), cli는 그 서비스의 CLI 정보(없으면 null),
+    // connect는 팝업의 연결 버튼 정보(없으면 null)다.
+    cli_not_found: (p, cli) => `${cli?.name || p} CLI를 찾지 못했습니다.`,
+    auth: (p, cli, connect) => (connect ? `${p} 연결이 필요합니다. 확장 팝업에서 "${connect.label}"을 누르세요.` : `${p} 로그인이 필요합니다. 터미널에서 ${cli?.login || 'CLI'} 명령으로 로그인하세요.`),
+    limit: (p, cli, connect) => (connect?.usage ? `${p} 요금제 사용 한도에 도달했습니다. ${connect.usage} 에서 한도를 확인하세요.` : `${p} 구독 사용 한도에 도달했습니다.`),
+    not_eligible: (p) => `이 ${p} 계정은 요금제 사용량을 다른 앱에서 쓸 수 없습니다.`,
+    plan_disabled: (p) => `${p} 요금제 사용이 허용되지 않았습니다. 확장 팝업에서 다시 연결하세요.`,
+    overloaded: (p) => `${p} 서버가 혼잡합니다. 잠시 뒤 자막 번역을 다시 켜세요.`,
+    unsafe_tools: (p, cli) => `설치된 ${cli?.name || p} CLI에서 에이전트 도구가 꺼졌는지 확인하지 못해 자막을 보내지 않았습니다.`,
     reloaded: '확장이 업데이트됐습니다. 페이지를 새로고침하세요.',
+  };
+  const errorText = (error) => {
+    const text = ERROR_TEXT[error.code];
+    return typeof text === 'function' ? text(settings?.providerLabel || '번역 서비스', settings?.providerCli, settings?.providerConnect) : text;
   };
 
   let settings = null;
@@ -457,11 +466,11 @@
     }
   }
 
-  const TRANSIENT = new Set(['overloaded', 'timeout', 'disconnected', 'host_disconnected', 'claude_error', 'error']);
+  const TRANSIENT = new Set(['overloaded', 'timeout', 'disconnected', 'host_disconnected', 'provider_error', 'error']);
   function fail(error) {
     S.error = error;
     S.plan?.requeue();
-    note(ERROR_TEXT[error.code] || `자막을 번역하지 못했습니다: ${error.message || error.code}`, 10_000);
+    note(errorText(error) || `자막을 번역하지 못했습니다: ${error.message || error.code}`, 10_000);
     // 잠깐의 장애면 조금 뒤에 다시 해 본다. 로그인이나 설치 문제는 사용자가 고친 뒤 껐다 켜야 한다.
     S.failures += 1;
     if (!TRANSIENT.has(error.code) || S.failures > 3) return;
@@ -495,9 +504,9 @@
   }
 
   /**
-   * 앞쪽을 다 채워 두고 쉬는 동안에도 claude 프로세스가 떠 있게 한다. 갓 띄운 프로세스는 첫 응답이 1.5초쯤 더 걸려서
+   * 앞쪽을 다 채워 두고 쉬는 동안에도 CLI 프로세스가 떠 있게 한다. 갓 띄운 프로세스는 첫 응답이 1.5초쯤 더 걸려서
    * (실측), 그대로 두면 한참 보다가 건너뛰었을 때 첫 자막이 늦다. 재생 중일 때만 한다.
-   * 30초 간격은 호스트가 유휴 프로세스를 정리하는 시간(host/pool.mjs의 idleTtlMs, 45초)보다 짧아야 한다.
+   * 30초 간격은 호스트가 유휴 프로세스를 정리하는 시간(host/providers/cli.mjs의 idleTtlMs, 45초)보다 짧아야 한다.
    */
   function keepWarm() {
     if (S.native || !S.video || S.video.paused || S.plan.inflight.size || !S.plan.status.includes(NEW)) return;
@@ -688,7 +697,7 @@
     // 번역할 것이 없는 영상에서는 조용히 있는다. 자막 번역을 켜 둔 채 한국어 영상을 볼 때마다 안내가 뜨면 성가시다.
     if (pick.kind === 'same') return idle();
     if (pick.kind === 'none') return C.isTargetLanguage(info.title || '', settings.target) ? idle() : idle('이 영상에는 자막이 없어서 번역할 수 없습니다.', 4000);
-    if (pick.kind === 'translate') void tell({ type: 'yt:warm' }); // 자막을 받는 동안 claude 프로세스를 미리 띄운다
+    if (pick.kind === 'translate') void tell({ type: 'yt:warm' }); // 자막을 받는 동안 CLI 프로세스를 미리 띄운다
 
     let url = null;
     let main = null;

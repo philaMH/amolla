@@ -32,13 +32,13 @@
           <option value="zh-CN">简体中文</option>
         </select>
       </label>
+      <label title="번역에 쓸 구독 서비스입니다. 이 컴퓨터에 CLI가 설치된 서비스를 고를 수 있습니다.">
+        <span>서비스</span>
+        <select id="provider"></select>
+      </label>
       <label>
         <span>모델</span>
-        <select id="model">
-          <option value="haiku">Haiku · 빠름</option>
-          <option value="sonnet">Sonnet · 용어 정확</option>
-          <option value="opus">Opus · 가장 느림</option>
-        </select>
+        <select id="model"></select>
       </label>
       <label id="tone-row">
         <span>문체</span>
@@ -90,6 +90,17 @@
 
     <section class="status">
       <p id="host-line">로컬 호스트 확인 중…</p>
+      <button id="connect" type="button" class="connect" hidden></button>
+      <p id="plan-line" hidden>
+        <a id="manage-usage" href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">사용량 관리</a>
+        ·
+        <button id="disconnect" type="button" class="link">연결 해제</button>
+      </p>
+      <p id="plan-note" class="plan-note" hidden>
+        ChatGPT 요금제를 사용합니다. 이 확장이 보내는 번역 요청은 ChatGPT 요금제 사용량에서 차감되고, 사용량은 ChatGPT 설정에서 관리할 수 있습니다.
+        <button id="plan-ok" type="button" class="link">확인</button>
+      </p>
+      <p id="provider-note" class="bad" hidden></p>
       <p id="usage-line"></p>
     </section>
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createDecoder, encode } from '../../host/protocol.mjs';
 import { SegmentParser, buildSystemPrompt, buildUserMessage, checkTags, hasForeignScript, validate } from '../../host/prompt.mjs';
 import { translateBatch, translateHedged, createFakeBackend } from '../../host/translate.mjs';
-import { classify } from '../../host/pool.mjs';
+import { classify } from '../../host/providers/cli.mjs';
 
 test('프레이밍: 조각나서 들어와도 메시지 단위로 복원한다', () => {
   const msgs = [{ type: 'hello' }, { type: 'seg', text: '한글과 emoji 🙂' }, { n: 3 }];
@@ -89,7 +89,10 @@ test('오류 분류', () => {
   assert.equal(classify('Claude usage limit reached. Resets at 3pm'), 'limit');
   assert.equal(classify('Please run /login'), 'auth');
   assert.equal(classify('API Error: 529 overloaded'), 'overloaded');
-  assert.equal(classify('something else'), 'claude_error');
+  assert.equal(classify('something else'), 'provider_error');
+  // codex가 로그인 없이 돌았을 때 실제로 낸 문구
+  assert.equal(classify('unexpected status 401 Unauthorized: Missing bearer or basic authentication in header'), 'auth');
+  assert.equal(classify("You've hit your usage limit. Upgrade to Plus to continue using Codex"), 'limit');
 });
 
 async function runFake(segments) {

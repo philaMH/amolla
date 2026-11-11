@@ -288,6 +288,87 @@ describe('팝업', () => {
   });
 });
 
+describe('서비스 선택', () => {
+  // 가짜 호스트는 서비스 셋을 모두 가짜 번역기로 돌린다. 기본 서비스는 "[가]", 다른 서비스는 "[가:codex]"처럼 표시가 다르다.
+  const options = (popup, sel) => popup.$$eval(`${sel} option`, (os) => os.map((o) => o.value));
+  const translateOnce = async (page) => {
+    await b.toggle(page);
+    await settle(page, { min: 5 });
+    const lead = await wrapIn(page, '#lead');
+    await b.toggle(page);
+    await page.waitForFunction(() => !document.querySelector('[data-mgs]'));
+    return lead;
+  };
+
+  test('팝업에서 서비스를 바꾸면 그 서비스로 번역하고, 모델과 캐시는 서비스마다 따로 둔다', async () => {
+    const page = await b.open(srv.url('article.html'));
+    const popup = await b.popup(page);
+    await popup.waitForFunction(() => document.querySelector('#host-dot').classList.contains('ok'));
+    await popup.waitForFunction(() => document.querySelectorAll('#provider option').length === 4);
+    assert.deepEqual(await options(popup, '#provider'), ['claude', 'chatgpt', 'codex', 'gemini'], '호스트가 알려 준 서비스가 뜬다');
+    assert.equal(await popup.inputValue('#provider'), 'claude');
+    assert.deepEqual(await options(popup, '#model'), ['haiku', 'sonnet', 'opus']);
+    assert.match(await translateOnce(page), /^\[가\] /);
+
+    // 서비스를 바꾸면 모델 목록이 그 서비스 것으로 바뀌고 기본 모델이 골라진다.
+    await popup.selectOption('#provider', 'codex');
+    await popup.waitForFunction(() => document.querySelector('#model').value === 'codex-main');
+    assert.deepEqual(await options(popup, '#model'), ['codex-fast', 'codex-main']);
+    await popup.selectOption('#model', 'codex-fast');
+    await popup.waitForFunction(async () => (await chrome.storage.local.get('settings')).settings?.model === 'codex-fast');
+    assert.match(await translateOnce(page), /^\[가:codex\] /, '다른 서비스가 저장한 번역을 쓰지 않고 새로 번역한다');
+
+    // 돌아오면 그 서비스에서 마지막으로 고른 모델로 맞춰지고, 그때 번역한 문단은 캐시에서 나온다.
+    await popup.selectOption('#provider', 'claude');
+    await popup.waitForFunction(() => document.querySelector('#model').value === 'sonnet');
+    const before = await b.usage();
+    assert.match(await translateOnce(page), /^\[가\] /);
+    assert.equal((await b.usage()).calls, before.calls, '호스트를 다시 부르지 않았다');
+    await popup.selectOption('#provider', 'codex');
+    await popup.waitForFunction(() => document.querySelector('#model').value === 'codex-fast');
+
+    await b.settings({ provider: 'claude', model: 'sonnet', modelByProvider: {} });
+    await popup.close();
+    await page.close();
+  });
+
+  test('연결 버튼으로 서비스를 연결하면 모델이 뜨고 번역이 되며, 연결을 끊으면 다시 연결하라고 안내한다', async () => {
+    // 가짜 호스트의 ChatGPT는 연결하기 전 상태로 시작한다. 실제로는 이 버튼이 OpenAI의 로그인 화면을 연다.
+    const page = await b.open(srv.url('article.html'));
+    const popup = await b.popup(page);
+    await popup.waitForFunction(() => document.querySelector('#host-dot').classList.contains('ok'));
+    // 속성이 아니라 화면에 실제로 보이는지를 본다. 스타일이 hidden 속성을 덮어쓰면 속성만으로는 숨지 않는다.
+    const visible = (sel) => popup.isVisible(sel);
+    assert.equal(await visible('#connect'), false, '이미 연결된 서비스에는 버튼이 없다');
+
+    await popup.selectOption('#provider', 'chatgpt');
+    await popup.waitForFunction(() => document.querySelector('#host-dot').classList.contains('bad'));
+    await popup.waitForSelector('#connect', { state: 'visible' });
+    assert.match(await popup.textContent('#host-line'), /연결돼 있지 않습니다/);
+    assert.equal(await popup.textContent('#connect'), 'Continue with ChatGPT');
+    assert.equal(await popup.isDisabled('#model'), true, '연결하기 전에는 고를 모델이 없다');
+
+    await popup.click('#connect');
+    await popup.waitForFunction(() => document.querySelector('#host-dot').classList.contains('ok') && document.querySelector('#model').value === 'chatgpt-main');
+    assert.deepEqual([await visible('#connect'), await visible('#plan-line'), await visible('#plan-note')], [false, true, true]);
+    assert.equal(await popup.getAttribute('#manage-usage', 'href'), 'https://chatgpt.com/settings/usage');
+    await popup.click('#plan-ok');
+    assert.equal(await visible('#plan-note'), false, '요금제 안내는 한 번만 보여 준다');
+    assert.match(await translateOnce(page), /^\[가:chatgpt\] /);
+
+    await popup.click('#disconnect');
+    await popup.waitForSelector('#connect', { state: 'visible' });
+    await b.toggle(page);
+    const toast = await page.waitForSelector('[data-mgs="toast"]');
+    assert.ok(toast, '연결이 끊긴 서비스로 번역하면 안내가 뜬다');
+    await b.toggle(page);
+
+    await b.settings({ provider: 'claude', model: 'sonnet', modelByProvider: {} });
+    await popup.close();
+    await page.close();
+  });
+});
+
 describe('번역 지침', () => {
   test('팝업에 적은 지침이 프롬프트에 들어가고, 지침을 바꾸면 캐시를 쓰지 않고 새로 번역한다', async () => {
     const page = await b.open(srv.url('mixed.html'));

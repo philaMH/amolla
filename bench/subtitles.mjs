@@ -1,5 +1,5 @@
 // 영상 자막 번역이 재생을 따라가는지 잰다. 브라우저 없이, 확장과 같은 요청 계획(extension/yt-cues.js의
-// createPlanner)과 같은 호스트 경로(translate, ClaudePool)를 실제 시간으로 돌리면서, 자막마다 번역이
+// createPlanner)과 같은 호스트 경로(translate, 서비스 백엔드)를 실제 시간으로 돌리면서, 자막마다 번역이
 // 그 줄이 화면에 나올 시각보다 먼저 왔는지 본다. 재생은 번역을 켜는 순간 바로 시작한다고 친다(가장 불리한 경우).
 //
 //   node bench/subtitles.mjs --video NBXu6Z9Fw_M                 영상 처음부터 (자막 번역을 켜 둔 채 영상을 연 경우)
@@ -9,12 +9,12 @@
 //   node bench/subtitles.mjs --video NBXu6Z9Fw_M --from 200 --until-first [--hedge off]   첫 번역 줄이 오면 끝낸다 (첫 자막까지의 시간만 잴 때)
 //
 // 자료는 eval/data/subs/<영상 id>.src.json에서 읽는다(eval/subs.mjs 참고). AMOLLA_FAKE=1이면 가짜 번역기로 돈다.
-// 브라우저에서 드는 시간 가운데 자막 원본을 받는 시간은 --fetch-ms(기본 500)로 흉내 내고, 그동안 claude 프로세스를 미리 띄운다.
+// 브라우저에서 드는 시간 가운데 자막 원본을 받는 시간은 --fetch-ms(기본 500)로 흉내 내고, 그동안 CLI 프로세스를 미리 띄운다. --provider로 서비스를 고른다(기본 claude).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { ClaudePool, findClaude } from '../host/pool.mjs';
+import { openBackend } from '../host/providers/index.mjs';
 import { configFor, createFakeBackend, translate } from '../host/translate.mjs';
 
 await import('../extension/yt-cues.js');
@@ -42,7 +42,7 @@ const meta = data('meta');
 const units = C.buildUnits(C.parseJson3(data('src')));
 const plan = C.createPlanner(units, 'ko');
 
-const backend = process.env.AMOLLA_FAKE === '1' ? createFakeBackend() : new ClaudePool({ claudeBin: findClaude() });
+const backend = process.env.AMOLLA_FAKE === '1' ? createFakeBackend() : openBackend(arg('provider', 'claude'));
 const request = { model, effort: 'low', target: 'ko', mode: 'subs' };
 
 const t0 = performance.now();

@@ -190,6 +190,43 @@ textarea {
 .status .bad {
   color: var(--warn);
 }
+.status a {
+  color: var(--dim);
+}
+.connect {
+  display: block;
+  width: 100%;
+  margin: 6px 0 8px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: #0d0d0d;
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+/* display를 정해 둔 요소는 hidden 속성만으로는 숨지 않는다. */
+.connect[hidden] {
+  display: none;
+}
+.connect:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+@media (prefers-color-scheme: dark) {
+  .connect {
+    background: #f4f4f4;
+    color: #0d0d0d;
+  }
+}
+.plan-note {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--fg);
+}
 .status code {
   font: 11px ui-monospace, SFMono-Regular, Menlo, monospace;
   padding: 1px 4px;

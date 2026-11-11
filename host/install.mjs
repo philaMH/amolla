@@ -8,14 +8,14 @@
 //   node host/install.mjs --fake          모델 없이 도는 가짜 번역기로 등록 (테스트용)
 //   node host/install.mjs --log <파일>    호스트 로그를 그 파일에도 남긴다
 //
-// 하는 일은 두 가지다. (1) node와 claude의 절대 경로를 박은 실행 스크립트를 host/.generated에 만들고
+// 하는 일은 두 가지다. (1) node와 찾은 CLI(claude, codex, gemini)의 절대 경로를 박은 실행 스크립트를 host/.generated에 만들고
 // (2) 브라우저별 NativeMessagingHosts 폴더에 그 스크립트를 가리키는 JSON 한 개를 쓴다.
 
 import { chmodSync, existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findClaude } from './pool.mjs';
+import { PROVIDERS } from './providers/index.mjs';
 
 const HOST_NAME = 'dev.amolla.host';
 export const EXTENSION_ID = 'mkomfadkgnmloejdefeeenbpmbclbhlk'; // extension/manifest.json의 key에서 나오는 고정 ID
@@ -67,15 +67,18 @@ function stableNodePath() {
   return process.execPath;
 }
 
-/** node와 claude의 절대 경로를 박은 실행 스크립트를 만든다. 브라우저가 띄우는 프로세스는 PATH가 거의 비어 있다. */
-export function writeLauncher({ fake = false, logFile = null, name = 'amolla-host' } = {}) {
+/** CLI를 쓰는 서비스마다 찾은 경로. 못 찾은 서비스는 path가 null이다. CLI 없이 도는 서비스(ChatGPT)는 여기 없다. */
+export const findProviders = () => PROVIDERS.filter((p) => p.cli).map((p) => ({ id: p.id, label: p.label, cli: p.cli, path: p.find() }));
+
+/** node와 CLI의 절대 경로를 박은 실행 스크립트를 만든다. 브라우저가 띄우는 프로세스는 PATH가 거의 비어 있다. */
+export function writeLauncher({ fake = false, logFile = null, name = 'amolla-host', found = fake ? [] : findProviders() } = {}) {
   const dir = join(here, '.generated');
   mkdirSync(dir, { recursive: true });
   const file = join(dir, name);
   const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
   const lines = ['#!/bin/sh', '# host/install.mjs가 만든 파일. 직접 고치지 말고 다시 설치한다.'];
   if (fake) lines.push('export AMOLLA_FAKE=1');
-  else lines.push(`export AMOLLA_CLAUDE=${q(findClaude())}`);
+  for (const p of found) if (p.path) lines.push(`export ${p.cli.env}=${q(p.path)}`);
   if (logFile) lines.push(`export AMOLLA_LOG=${q(logFile)}`);
   lines.push(`exec ${q(stableNodePath())} ${q(join(here, 'main.mjs'))} "$@"`, '');
   writeFileSync(file, lines.join('\n'));
@@ -88,7 +91,7 @@ export function writeManifest(hostsDir, launcher) {
   const file = join(hostsDir, `${HOST_NAME}.json`);
   const manifest = {
     name: HOST_NAME,
-    description: 'amolla: Claude 구독으로 웹 페이지와 YouTube 자막을 번역하는 로컬 호스트',
+    description: 'amolla: 구독 중인 LLM 서비스의 CLI로 웹 페이지와 YouTube 자막을 번역하는 로컬 호스트',
     path: launcher,
     type: 'stdio',
     allowed_origins: [`chrome-extension://${EXTENSION_ID}/`],
@@ -127,15 +130,13 @@ function main(argv) {
 
   const fake = has('--fake');
   const logFile = has('--log') ? resolve(argv[argv.indexOf('--log') + 1]) : null;
-  const launcher = writeLauncher({ fake, logFile, name: fake ? 'amolla-host-fake' : 'amolla-host' });
+  const found = fake ? [] : findProviders();
   if (!fake) {
-    const claude = findClaude();
-    if (!existsSync(claude)) {
-      console.log('claude CLI를 찾지 못했다. Claude Code를 설치하고 `claude`로 로그인한 뒤 다시 실행한다.');
-      return 1;
-    }
-    console.log(`claude  ${claude}`);
+    // 찾은 경로를 실행 스크립트에 박아 두므로, CLI를 나중에 설치했으면 이 스크립트를 다시 실행해야 한다.
+    for (const p of found) console.log(`${p.cli.name.padEnd(7)} ${p.path || `없음 (${p.label}를 쓰려면 ${p.cli.product}를 설치하고 \`${p.cli.login}\` 명령으로 로그인한 뒤 다시 실행한다)`}`);
+    for (const p of PROVIDERS.filter((x) => !x.cli)) console.log(`${p.id.padEnd(7)} CLI 없이 쓴다 (팝업에서 "${p.connect.label}"로 연결한다)`);
   }
+  const launcher = writeLauncher({ fake, logFile, name: fake ? 'amolla-host-fake' : 'amolla-host', found });
   console.log(`node    ${stableNodePath()}`);
   console.log(`실행 스크립트  ${launcher}`);
   for (const [name, dir] of targets) {

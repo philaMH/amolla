@@ -795,18 +795,27 @@
     host_forbidden: '로컬 호스트가 이 확장을 허용하지 않습니다. `node host/install.mjs`를 다시 실행하세요.',
     host_exited: '로컬 호스트가 시작되지 못했습니다. `node host/install.mjs`를 다시 실행해 경로를 갱신하세요.',
     host_timeout: '로컬 호스트가 응답하지 않습니다.',
-    claude_not_found: 'claude CLI를 찾지 못했습니다. Claude Code를 설치하고 `node host/install.mjs`를 다시 실행하세요.',
-    auth: 'Claude 로그인이 필요합니다. 터미널에서 `claude`를 실행해 로그인하세요.',
-    limit: 'Claude 구독 사용 한도에 도달했습니다. 한도가 풀린 뒤 다시 시도하세요.',
-    overloaded: 'Claude 서버가 혼잡합니다. 잠시 뒤 다시 시도하세요.',
+    // 아래는 고른 서비스에 따라 달라진다. p는 서비스 이름(Claude, ChatGPT 등), cli는 그 서비스의 CLI 정보(없으면 null),
+    // connect는 팝업의 연결 버튼 정보(없으면 null)다.
+    cli_not_found: (p, cli) => `${cli?.name || p} CLI를 찾지 못했습니다. ${cli?.product || 'CLI'}를 설치하고 \`node host/install.mjs\`를 다시 실행하세요.`,
+    auth: (p, cli, connect) => (connect ? `${p} 연결이 필요합니다. 확장 팝업에서 "${connect.label}"을 누르세요.` : `${p} 로그인이 필요합니다. 터미널에서 \`${cli?.login || 'CLI'}\` 명령으로 로그인하세요.`),
+    limit: (p, cli, connect) => (connect?.usage ? `${p} 요금제 사용 한도에 도달했습니다. ${connect.usage} 에서 요금제와 이 앱의 한도를 확인하세요.` : `${p} 구독 사용 한도에 도달했습니다. 한도가 풀린 뒤 다시 시도하세요.`),
+    not_eligible: (p) => `이 ${p} 계정은 요금제 사용량을 다른 앱에서 쓸 수 없습니다. 요금제와 작업 공간 정책을 확인하세요.`,
+    plan_disabled: (p) => `${p}에 로그인은 됐지만 요금제 사용이 허용되지 않았습니다. 확장 팝업에서 다시 연결하면서 허용해 주세요.`,
+    overloaded: (p) => `${p} 서버가 혼잡합니다. 잠시 뒤 다시 시도하세요.`,
+    unsafe_tools: (p, cli) => `설치된 ${cli?.name || p} CLI에서 에이전트 도구가 꺼졌는지 확인하지 못해 번역을 보내지 않았습니다. 팝업에서 다른 모델이나 서비스를 고르세요.`,
     reloaded: '확장이 업데이트됐습니다. 페이지를 새로고침하세요.',
+  };
+  const errorText = (error) => {
+    const text = ERROR_TEXT[error.code];
+    return typeof text === 'function' ? text(state.settings?.providerLabel || '번역 서비스', state.settings?.providerCli, state.settings?.providerConnect) : text;
   };
 
   function fail(error) {
     state.error = error;
     requeue(state.units.values()); // 보내 놓고 답을 못 받은 단위를 되돌린다
     state.ready.clear();
-    if (IS_TOP) showToast(ERROR_TEXT[error.code] || `번역하지 못했습니다: ${error.message || error.code}`, error.code !== 'reloaded');
+    if (IS_TOP) showToast(errorText(error) || `번역하지 못했습니다: ${error.message || error.code}`, error.code !== 'reloaded');
   }
 
   function retry() {

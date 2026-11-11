@@ -25,7 +25,7 @@ export function configFor({ model, effort, target, tone, instructions, mode }) {
 
 /**
  * @param {object} o
- * @param {{ run: Function }} o.backend  { run(config, userText, { onDelta, signal }) }
+ * @param {{ run: Function }} o.backend  { run(config, userText, { onDelta, signal }) }. host/providers의 백엔드 가운데 하나
  * @param {{ id: number, text: string }[]} o.segments
  * @param {(seg: { id: number, text?: string, issue?: string, error?: string, draft?: boolean, revised?: boolean }) => void} o.onSegment
  *   polish가 켜져 있으면 세그먼트마다 두 번 불린다: 먼저 draft: true(1차 번역), 나중에 revised: true(확정본).
@@ -186,15 +186,29 @@ export const translate = (opts) => (opts.hedge === true && opts.segments.length 
  *   __DROP__      첫 요청에서 그 세그먼트를 빼먹는다 (재요청에서는 돌려준다)
  *   __BREAKTAG__  첫 요청에서 닫는 태그를 빼먹는다
  *   __FAIL__      끝까지 돌려주지 않는다
+ * tag를 주면 "[가:codex]"처럼 표시에 붙는다. 여러 서비스를 흉내 낼 때 어느 쪽이 번역했는지 보인다.
+ * connected: false면 연결하기 전의 서비스처럼 군다. login()을 부르기 전에는 모델 목록이 비고 번역은 auth로 실패한다.
  */
-export function createFakeBackend({ delayMs = 4, chunk = 24 } = {}) {
+export function createFakeBackend({ delayMs = 4, chunk = 24, name = 'fake', tag = '', models = [], connected = true } = {}) {
   const seen = new Map();
+  const mark = (letter) => (tag ? `[${letter}:${tag}]` : `[${letter}]`);
+  const needsLogin = !connected;
   return {
-    name: 'fake',
+    name,
     version: async () => 'fake',
-    authStatus: async () => ({ loggedIn: true, authMethod: 'fake', subscriptionType: 'fake', planTier: 'fake' }),
+    authStatus: async () => (connected ? { loggedIn: true, authMethod: 'fake', subscriptionType: 'fake', planTier: 'fake' } : { loggedIn: false }),
+    models: async () => (needsLogin && !connected ? [] : models),
+    async login() {
+      connected = true;
+      return { ok: true, plan: true };
+    },
+    async logout() {
+      connected = false;
+      return { ok: true, revoked: true };
+    },
     calls: 0,
     async run(config, userText, { onDelta = () => {}, signal } = {}) {
+      if (!connected) throw Object.assign(new Error('not connected'), { code: 'auth' });
       this.calls += 1;
       const t0 = performance.now();
       let ttft = null;
@@ -210,7 +224,7 @@ export function createFakeBackend({ delayMs = 4, chunk = 24 } = {}) {
         if (src.includes('__FAIL__')) continue;
         if (src.includes('__DROP__') && n === 1) continue;
         const memo = (userText.match(/<m>/g) || []).length;
-        let out = `${config.subs ? '[자]' : '[가]'} ${src}`;
+        let out = `${mark(config.subs ? '자' : '가')} ${src}`;
         if (src.includes('__MEMO__')) out = `[가:m${memo}] ${src}`;
         // 사용자가 적은 번역 지침이 시스템 프롬프트까지 왔는지 테스트에서 본다.
         if (src.includes('__INSTR__')) out = `[가:i${(config.system.match(/<instructions>\n([^\n]*)/) || [, '없음'])[1]}] ${src}`;

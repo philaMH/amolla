@@ -2,7 +2,7 @@
   "name": "amolla",
   "version": "0.2.0",
   "private": true,
-  "description": "Claude 구독으로 도는 웹 페이지·YouTube 자막 번역 확장 (Chrome, Aside 등 Chromium 계열)",
+  "description": "구독 중인 LLM 서비스(Claude, ChatGPT, Gemini)로 도는 웹 페이지·YouTube 자막 번역 확장 (Chrome, Aside 등 Chromium 계열)",
   "type": "module",
   "engines": { "node": ">=20" },
   "scripts": {
@@ -11,6 +11,7 @@
     "test": "node --test test/unit/",
     "test:e2e": "node --test --test-concurrency=1 test/e2e/",
     "bench": "node bench/latency.mjs",
+    "conformance": "node bench/conformance.mjs",
     "eval": "node eval/flores.mjs"
   },
   "devDependencies": {

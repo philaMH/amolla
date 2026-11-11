@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"00000000-0000-0000-0000-000000000000"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"reasoning","text":"Translating two segments."}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"<t id=\"1\">안녕하세요 <g1>world</g1></t>\n<t id=\"2\"><c1>npm install</c1>을 먼저 실행한다.</t>"}}
+{"type":"turn.completed","usage":{"input_tokens":2100,"cached_input_tokens":1800,"output_tokens":60,"reasoning_output_tokens":12}}

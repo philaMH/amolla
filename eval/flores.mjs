@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ClaudePool, findClaude } from '../host/pool.mjs';
+import { openBackend } from '../host/providers/index.mjs';
 import { translateBatch } from '../host/translate.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -45,7 +45,7 @@ const unesc = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quo
 
 // 대조군: 형식만 알려 주는 최소 프롬프트. 공들인 프롬프트가 실제로 점수를 올리는지 본다.
 const MINIMAL = `Translate each segment into Korean. Input: <s id="N">...</s>. Output one <t id="N">...</t> per segment, same ids, nothing else.`;
-const pool = new ClaudePool({ claudeBin: findClaude() });
+const pool = openBackend(arg('provider', 'claude'));
 const backend =
   promptKind === 'minimal'
     ? { run: (config, text, opts) => pool.run({ ...config, system: MINIMAL }, text, opts) }
