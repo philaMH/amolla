@@ -3,8 +3,8 @@ const $ = (id) => document.getElementById(id);
 const INSTALL = $('cmd').textContent;
 const EXAMPLE = 'https://en.wikipedia.org/wiki/Machine_translation';
 // macOS용 디스크 이미지를 올려 둔 곳. scripts/build-mac.mjs가 만든 dist/amolla-helper-mac-<arch>.dmg를
-// 그 이름 그대로 GitHub 릴리스에 올리면 이 주소가 늘 최신을 가리킨다. 저장소 주소가 정해지면 고친다.
-const DOWNLOAD_BASE = 'https://github.com/MyunghoonKang/amolla/releases/latest/download';
+// 그 이름 그대로 GitHub 릴리스에 올리면 이 주소가 늘 최신을 가리킨다.
+const DOWNLOAD_BASE = 'https://github.com/philaMH/amolla/releases/latest/download';
 
 // 운영체제와 칩에 맞는 설치 방법만 보여 준다. 칩을 알 수 없으면 Apple Silicon으로 두고 Intel 링크를 같이 적는다.
 const ua = navigator.userAgentData;

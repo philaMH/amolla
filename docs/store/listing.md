@@ -53,7 +53,7 @@ amolla 개발자에게는 아무 데이터도 가지 않습니다. 번역할 문
 
 amolla는 Anthropic, OpenAI, Google과 관계없는 독립 프로젝트입니다. Claude, ChatGPT, Gemini는 각 회사의 상표입니다.
 
-소스 코드와 문제 신고: <저장소 주소>
+소스 코드와 문제 신고: https://github.com/philaMH/amolla
 ```
 
 **스크린샷** (1280x800, 1~5장. `docs/store/screenshots/`):
