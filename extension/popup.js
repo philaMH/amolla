@@ -8,11 +8,17 @@ let settings = null;
 let page = null;
 let providers = []; // 호스트가 알려 준 서비스 목록. 지난번에 받아 둔 것으로 먼저 그리고, 호스트가 답하면 고쳐 그린다.
 
+// 스토어에서 설치한 사람이 그대로 따라 칠 명령. 저장소에서 개발할 때는 node host/install.mjs로 같은 일을 한다.
+const INSTALL = 'npx -y amolla-host';
+// macOS에서는 Node가 필요 없는 amolla Helper 앱으로 안내한다. 내려받기와 허용 순서는 안내 페이지에 있다.
+const IS_MAC = navigator.userAgentData ? navigator.userAgentData.platform === 'macOS' : /Mac/.test(navigator.platform);
 const HOST_HELP = {
-  host_missing: '로컬 호스트가 등록되지 않았습니다. 터미널에서 <code>node host/install.mjs</code>를 실행한 뒤 이 창을 다시 여세요.',
-  host_forbidden: '로컬 호스트가 이 확장을 허용하지 않습니다. <code>node host/install.mjs</code>를 다시 실행하세요.',
-  host_exited: '로컬 호스트가 시작되지 못했습니다. 저장소 폴더를 옮겼다면 <code>node host/install.mjs</code>를 다시 실행하세요.',
-  host_timeout: '로컬 호스트가 응답하지 않습니다.',
+  host_missing: IS_MAC
+    ? ['번역을 맡을 amolla Helper 앱이 아직 없습니다. 아래 버튼으로 설치 안내를 열어 앱을 내려받아 한 번 열어 주세요.']
+    : ['번역을 맡을 로컬 호스트가 아직 없습니다. Node.js 20 이상을 설치하고 터미널에서 ', { code: INSTALL }, '를 실행한 뒤 이 창을 다시 여세요.'],
+  host_forbidden: ['로컬 호스트가 이 확장을 허용하지 않습니다. 터미널에서 ', { code: INSTALL }, '를 다시 실행하세요.'],
+  host_exited: ['로컬 호스트가 시작되지 못했습니다. Node.js를 옮기거나 업그레이드했다면 ', { code: INSTALL }, '를 다시 실행하세요.'],
+  host_timeout: ['로컬 호스트가 응답하지 않습니다.'],
 };
 const PLAN = { max: 'Max', pro: 'Pro', team: 'Team', enterprise: 'Enterprise', ultra: 'Ultra' };
 // 호스트를 아직 못 만났을 때 고른 값만이라도 보여 주기 위한 이름
@@ -99,11 +105,11 @@ function renderUsage(u) {
 }
 
 /**
- * 호스트 상태를 한 줄로 풀어 쓴다. html은 여기 적힌 고정 문구에만 쓴다.
+ * 호스트 상태를 한 줄로 풀어 쓴다.
  * 호스트가 준 값(버전, 구독 종류)이 들어가는 줄은 text로 돌려줘서 마크업으로 해석되지 않게 한다.
  */
 function hostMessage(res) {
-  if (!res?.ok) return { ok: false, html: HOST_HELP[res?.error?.code] || '로컬 호스트에 연결하지 못했습니다.' };
+  if (!res?.ok) return { ok: false, parts: HOST_HELP[res?.error?.code] || ['로컬 호스트에 연결하지 못했습니다.'], install: res?.error?.code === 'host_missing' };
   const p = provider();
   const s = res.status;
   // 가짜 번역기도 연결하기 전의 서비스는 아래의 보통 경로로 안내한다(연결 버튼을 시험할 수 있게).
@@ -121,9 +127,9 @@ function hostMessage(res) {
   // parts의 문자열은 글자로, { code }는 <code>로 넣는다. 서비스 이름과 명령은 호스트가 준 값이다.
   if (!p.installed) {
     const cli = p.cli;
-    return { ok: false, parts: [`${cli.name} CLI를 찾지 못했습니다. ${p.label} 구독으로 번역하려면 ${cli.product}를 설치하고 터미널에서 `, { code: cli.login }, ' 명령으로 로그인한 뒤 ', { code: 'node host/install.mjs' }, '를 다시 실행하세요.'] };
+    return { ok: false, parts: [`${cli.name} CLI를 찾지 못했습니다. ${p.label} 구독으로 번역하려면 ${cli.product}를 설치하고 터미널에서 `, { code: cli.login }, ' 명령으로 로그인한 뒤 ', { code: INSTALL }, '를 다시 실행하세요.'] };
   }
-  if (!p.version) return { ok: false, parts: [`${p.cli.name} CLI가 실행되지 않습니다. `, { code: 'node host/install.mjs' }, '를 다시 실행하세요.'] };
+  if (!p.version) return { ok: false, parts: [`${p.cli.name} CLI가 실행되지 않습니다. `, { code: INSTALL }, '를 다시 실행하세요.'] };
   if (s && !s.loggedIn) {
     // 호스트가 로그인을 시작해 줄 수 있으면 버튼을 보여 준다. 누르면 CLI가 그 회사의 로그인 화면을 연다.
     if (p.connect) return { ok: false, text: `${p.label}에 로그인돼 있지 않습니다.`, connect: true };
@@ -136,15 +142,15 @@ function hostMessage(res) {
 }
 
 function renderHost(res) {
-  const { ok, html, text, parts, connect, plan } = hostMessage(res);
+  const { ok, text, parts, connect, plan, install } = hostMessage(res);
   const dot = $('host-dot');
   const line = $('host-line');
   dot.className = ok ? 'dot ok' : 'dot bad';
   line.className = ok ? '' : 'bad';
-  if (html) line.innerHTML = html;
-  else if (parts) line.replaceChildren(...parts.map((part) => (typeof part === 'string' ? part : Object.assign(document.createElement('code'), { textContent: part.code }))));
+  if (parts) line.replaceChildren(...parts.map((part) => (typeof part === 'string' ? part : Object.assign(document.createElement('code'), { textContent: part.code }))));
   else line.textContent = text;
   dot.title = line.textContent;
+  $('copy-install').hidden = !install;
 
   const p = provider();
   $('connect').hidden = !(connect && p?.connect);
@@ -165,7 +171,7 @@ function renderHost(res) {
 const CONNECT_FAILED = {
   login_denied: '로그인 화면에서 허용하지 않아 연결하지 않았습니다.',
   timeout: '로그인이 끝나지 않아 연결하지 못했습니다. 다시 시도해 주세요.',
-  cli_not_found: 'CLI를 찾지 못했습니다. 설치한 뒤 node host/install.mjs를 다시 실행하세요.',
+  cli_not_found: `CLI를 찾지 못했습니다. 설치한 뒤 ${INSTALL}를 다시 실행하세요.`,
 };
 
 let hostRes = null;
@@ -192,6 +198,14 @@ async function refresh() {
 async function patch(p) {
   settings = (await send({ type: 'popup:settings', patch: p })).settings;
 }
+
+if (IS_MAC) $('copy-install').textContent = '설치 안내 열기';
+$('copy-install').addEventListener('click', async () => {
+  if (IS_MAC) return void chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
+  await navigator.clipboard.writeText(INSTALL);
+  $('copy-install').textContent = '복사됨';
+  setTimeout(() => ($('copy-install').textContent = '명령 복사'), 1500);
+});
 
 $('toggle').addEventListener('click', async () => {
   $('toggle').disabled = true;

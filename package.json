@@ -4,10 +4,14 @@
   "private": true,
   "description": "구독 중인 LLM 서비스(Claude, ChatGPT, Gemini)로 도는 웹 페이지·YouTube 자막 번역 확장 (Chrome, Aside 등 Chromium 계열)",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "host:install": "node host/install.mjs",
     "host:uninstall": "node host/install.mjs --uninstall",
+    "store:zip": "node scripts/build-store.mjs",
+    "mac:dmg": "node scripts/build-mac.mjs --arch arm64 && node scripts/build-mac.mjs --arch x64",
     "test": "node --test test/unit/",
     "test:e2e": "node --test --test-concurrency=1 test/e2e/",
     "bench": "node bench/latency.mjs",
@@ -15,6 +19,7 @@
     "eval": "node eval/flores.mjs"
   },
   "devDependencies": {
+    "esbuild": "^0.25.12",
     "playwright-core": "1.65.0"
   }
 }

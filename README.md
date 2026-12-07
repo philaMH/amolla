@@ -137,7 +137,7 @@ Apple Silicon Mac에서 Claude Max 구독으로 쟀을 때의 대략적인 값�
 
 | 증상 | 해결 |
 |---|---|
-| "로컬 호스트가 등록되지 않았습니다" | `node host/install.mjs`를 실행하고 팝업을 다시 연다 |
+| "번역을 맡을 로컬 호스트가 아직 없습니다" | `node host/install.mjs`(스토어 버전은 `npx -y amolla-host`)를 실행하고 팝업을 다시 연다 |
 | "로컬 호스트가 이 확장을 허용하지 않습니다" | `node host/install.mjs`를 다시 실행한다 |
 | "로컬 호스트가 시작되지 못했습니다" | 저장소 폴더를 옮겼거나 Node를 업그레이드한 경우다. `node host/install.mjs`를 다시 실행한다 |
 | "claude CLI를 찾지 못했습니다" (`codex`, `gemini`도 같다) | 그 서비스의 CLI를 설치한 뒤 `node host/install.mjs`를 다시 실행한다. 설치할 때 찾은 경로를 실행 스크립트에 적어 두기 때문이다 |

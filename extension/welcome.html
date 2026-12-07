@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>amolla 시작하기</title>
+    <link rel="stylesheet" href="welcome.css" />
+  </head>
+  <body>
+    <main>
+      <h1>amolla 시작하기</h1>
+      <p class="lead">amolla는 이미 구독 중인 Claude, ChatGPT, Gemini로 웹 페이지와 YouTube 자막을 번역합니다. 번역은 이 컴퓨터에서 도는 작은 프로그램(로컬 호스트)이 맡기 때문에, 처음 한 번 그 프로그램을 설치해야 합니다. macOS와 Linux에서 쓸 수 있습니다.</p>
+
+      <ol>
+        <li id="step-host">
+          <h2>amolla Helper 설치</h2>
+          <div data-os="mac">
+            <p>번역을 맡는 작은 앱입니다. Node.js 같은 다른 프로그램은 필요 없습니다.</p>
+            <p><a id="dmg" class="button" href="#">amolla Helper 내려받기</a> <span id="dmg-arch" class="muted"></span></p>
+            <ol class="sub">
+              <li>내려받은 <b>amolla-helper</b> 디스크 이미지를 열고 <b>amolla Helper</b>를 더블클릭합니다.</li>
+              <li>"Apple이 확인할 수 없습니다" 경고가 뜨면 <b>완료</b>를 누릅니다. <b>휴지통으로 이동</b>은 누르지 마세요.</li>
+              <li><a id="open-settings" href="x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension">시스템 설정 &gt; 개인정보 보호 및 보안</a>을 열고 아래쪽의 <b>그래도 열기</b>를 누른 뒤 암호를 넣습니다.</li>
+              <li>amolla Helper를 다시 열고 <b>열기</b>를 누릅니다. "등록했습니다" 창이 뜨면 끝입니다. 앱과 디스크 이미지는 지워도 됩니다.</li>
+            </ol>
+            <p class="muted">이 앱은 Apple 개발자 서명을 받지 않은 오픈소스 앱이라 처음 한 번 직접 허용해야 합니다. 터미널이 편하고 Node.js 20 이상이 있다면 <code>npx -y amolla-host</code>로도 설치할 수 있습니다.</p>
+          </div>
+          <div data-os="linux">
+            <p>Node.js 20 이상이 필요합니다(<code>node -v</code>로 확인, 없으면 <a href="https://nodejs.org/" target="_blank" rel="noreferrer">nodejs.org</a>). 터미널에 아래 명령을 붙여 넣습니다.</p>
+            <div class="cmd"><code id="cmd">npx -y amolla-host</code><button id="copy" type="button">복사</button></div>
+          </div>
+          <p id="host-state" class="state wait" role="status">amolla Helper를 기다리는 중…</p>
+        </li>
+        <li id="step-service">
+          <h2>서비스 연결</h2>
+          <p>도구 모음의 amolla 아이콘을 눌러 "서비스"에서 쓸 서비스를 고르고 연결합니다. 로그인은 늘 그 회사의 화면에서 합니다.</p>
+          <ul>
+            <li>ChatGPT Plus·Pro: 팝업의 "Continue with ChatGPT"를 누릅니다. 따로 설치할 것이 없습니다.</li>
+            <li>Claude Pro·Max: <a href="https://docs.claude.com/en/docs/claude-code/setup" target="_blank" rel="noreferrer">Claude Code</a>를 설치하고 로그인합니다. 설치한 뒤 브라우저에서 팝업을 다시 열면 바로 보입니다.</li>
+            <li>Gemini: 권하지 않습니다. Google은 2026년 6월 18일부터 개인 계정의 Gemini CLI 요청을 받지 않고, 다른 도구에서 구독을 쓰다 계정이 정지됐다는 보고도 있습니다.</li>
+          </ul>
+        </li>
+        <li id="step-try">
+          <h2>번역해 보기</h2>
+          <p>영어 페이지에서 <kbd id="shortcut">⌥A</kbd>를 누르거나 팝업의 "이 페이지 번역"을 누릅니다.</p>
+          <button id="try" type="button" disabled>예시 페이지 열기</button>
+        </li>
+      </ol>
+
+      <p class="foot">번역할 문단은 고른 서비스로만 보내지고, amolla 개발자에게는 아무것도 전송되지 않습니다. <a href="privacy.html">개인정보처리방침</a></p>
+    </main>
+    <script type="module" src="welcome.js"></script>
+  </body>
+</html>

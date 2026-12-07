@@ -5,3 +5,4 @@ eval/out/
 bench/out/
 test/.profile/
 .DS_Store
+dist/
