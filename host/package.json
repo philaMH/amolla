@@ -3,6 +3,8 @@
   "version": "0.2.0",
   "description": "amolla 브라우저 확장이 쓰는 로컬 호스트. 구독 중인 Claude, ChatGPT, Gemini로 번역한다. 실행하면 Chromium 계열 브라우저에 네이티브 메시징 호스트를 등록한다.",
   "type": "module",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/philaMH/amolla.git", "directory": "host" },
   "engines": { "node": ">=20" },
   "os": ["darwin", "linux"],
   "bin": { "amolla-host": "install.mjs" },

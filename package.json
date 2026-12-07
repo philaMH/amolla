@@ -4,6 +4,7 @@
   "private": true,
   "description": "구독 중인 LLM 서비스(Claude, ChatGPT, Gemini)로 도는 웹 페이지·YouTube 자막 번역 확장 (Chrome, Aside 등 Chromium 계열)",
   "type": "module",
+  "license": "MIT",
   "engines": {
     "node": ">=20"
   },

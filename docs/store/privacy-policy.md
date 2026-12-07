@@ -57,4 +57,4 @@ amolla의 사용자 데이터 사용은 Chrome 웹 스토어 사용자 데이터
 
 ## 문의
 
-저장소의 이슈 트래커로 연락한다: <저장소 주소>
+저장소의 이슈 트래커로 연락한다: https://github.com/philaMH/amolla/issues

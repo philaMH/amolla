@@ -31,7 +31,7 @@ Gemini는 주의가 필요하다. Google은 Gemini CLI를 헤드리스로 쓰는
 ### 1. 호스트 등록
 
 ```sh
-git clone <저장소 주소> amolla
+git clone https://github.com/philaMH/amolla.git amolla
 cd amolla
 node host/install.mjs
 ```
