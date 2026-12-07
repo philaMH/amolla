@@ -449,7 +449,9 @@ describe('호스트가 등록되지 않았을 때', () => {
 
       const popup = await bare.popup(page);
       await popup.waitForFunction(() => document.querySelector('#host-dot').classList.contains('bad'));
-      assert.match(await popup.textContent('#host-line'), /node host\/install\.mjs/);
+      // macOS에서는 amolla Helper 앱 설치 안내를, 그 밖에서는 npx 명령을 보여 준다
+      assert.match(await popup.textContent('#host-line'), process.platform === 'darwin' ? /amolla Helper/ : /npx -y amolla-host/);
+      assert.equal(await popup.isVisible('#copy-install'), true, '설치 안내 버튼이 보여야 한다');
     } finally {
       await bare.close();
     }

@@ -421,7 +421,17 @@ async function cacheClear() {
   (await db()).transaction('t', 'readwrite').objectStore('t').clear();
 }
 chrome.runtime.onStartup.addListener(() => void cachePrune());
-chrome.runtime.onInstalled.addListener(() => void cachePrune());
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  void cachePrune();
+  // 배포용으로 빌드한 확장(스토어용, 사이드로드용)을 처음 설치했을 때만 안내 페이지를 연다. 로컬 호스트를 따로 설치해야
+  // 번역이 되기 때문이다. scripts/build-store.mjs가 배포용에만 build.json을 넣는다. 저장소의 extension/ 폴더를 바로 올린
+  // 개발용에는 없다. 개발자는 README대로 호스트를 등록했고, 테스트가 띄운 브라우저에서 안내 페이지가 호스트를 깨우면 안 된다.
+  if (reason === chrome.runtime.OnInstalledReason.INSTALL) {
+    void fetch(chrome.runtime.getURL('build.json'))
+      .then((r) => (r.ok ? chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') }) : null))
+      .catch(() => {});
+  }
+});
 
 // ---------- 사용량 ----------
 
