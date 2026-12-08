@@ -44,12 +44,16 @@ const b64url = (buf) => Buffer.from(buf).toString('base64url');
 const fromB64url = (s) => Buffer.from(String(s), 'base64url');
 
 export function configDir() {
-  return process.env.AMOLLA_CONFIG || join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'amolla');
+  if (process.env.AMOLLA_CONFIG) return process.env.AMOLLA_CONFIG;
+  if (process.platform === 'win32') return join(process.env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'amolla');
+  return join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'amolla');
 }
 
 /** 사용자의 기본 브라우저로 연다. 확장이 탭을 열어 줄 수 없을 때(스크립트에서 로그인할 때) 쓴다. */
 export function openInBrowser(url) {
-  execFile(process.platform === 'darwin' ? 'open' : 'xdg-open', [url], () => {});
+  // Windows의 start는 셸 내장 명령이라 주소의 &를 따로 해석한다. rundll32는 주소를 그대로 넘긴다.
+  if (process.platform === 'win32') execFile('rundll32', ['url.dll,FileProtocolHandler', url], () => {});
+  else execFile(process.platform === 'darwin' ? 'open' : 'xdg-open', [url], () => {});
 }
 
 const PAGE = (title, body) =>

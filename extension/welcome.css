@@ -50,3 +50,6 @@ button:disabled { opacity: 0.45; cursor: default; }
 ol.sub { list-style: decimal; padding-left: 22px; margin: 10px 0; display: block; }
 ol.sub > li { counter-increment: none; background: none; border: 0; padding: 2px 0; }
 [hidden] { display: none !important; }
+/* 긴 명령 한 줄이 카드를 밀어 넓히지 않게 한다. 그리드 항목과 flex 항목은 min-width를 0으로 두어야 안에서 스크롤된다. */
+ol > li { min-width: 0; }
+.cmd code { min-width: 0; }

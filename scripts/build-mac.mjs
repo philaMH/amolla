@@ -4,22 +4,16 @@
 //   node scripts/build-mac.mjs                 이 Mac의 아키텍처(arm64 또는 x64)로
 //   node scripts/build-mac.mjs --arch x64      다른 아키텍처로 (Rosetta 없이도 빌드는 된다)
 //
-// 순서
-//   1. esbuild로 host/app.mjs와 그것이 부르는 파일을 CommonJS 파일 하나로 묶는다 (단일 실행 파일은 파일 하나만 넣을 수 있다)
-//   2. nodejs.org의 공식 Node 바이너리를 받아 SHASUMS256.txt로 확인한다 (Homebrew의 node는 libnode를 동적으로 불러서 쓸 수 없다)
-//   3. node --build-sea로 그 바이너리에 1의 파일을 넣고 ad-hoc 서명한다 (Apple Silicon은 서명이 없으면 실행하지 않는다)
-//   4. 앱 번들을 짜고, 응용 프로그램 폴더 바로가기와 함께 .dmg로 만든다
+// 실행 파일은 scripts/build-host.mjs의 buildHost()가 만든다(공식 Node에 호스트를 넣고 ad-hoc 서명).
+// 여기서는 그것으로 앱 번들을 짜고, 응용 프로그램 폴더 바로가기와 함께 .dmg로 만든다.
 //
 // Apple Developer ID 서명과 공증은 하지 않는다. 사용자는 처음 한 번 시스템 설정에서 "그래도 열기"로 허용한다.
 
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { chmodSync, copyFileSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ROOT, buildHost } from './build-host.mjs';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const NODE_VERSION = 'v26.13.0'; // LTS. 올릴 때는 나온 지 2주 넘은 버전으로 한다
 const APP_NAME = 'amolla Helper';
 const BUNDLE_ID = 'dev.amolla.helper';
 const EXE = 'amolla-host';
@@ -31,49 +25,7 @@ if (process.platform !== 'darwin') throw new Error('macOS에서만 빌드할 수
 
 const version = JSON.parse(readFileSync(join(ROOT, 'host', 'package.json'), 'utf8')).version;
 const OUT = join(ROOT, 'dist', 'mac', arch);
-const CACHE = join(ROOT, 'dist', 'cache');
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: ['ignore', 'pipe', 'inherit'], ...opts });
-
-function officialNode() {
-  const name = `node-${NODE_VERSION}-darwin-${arch}`;
-  const bin = join(CACHE, name, 'bin', 'node');
-  if (existsSync(bin)) return bin;
-  mkdirSync(CACHE, { recursive: true });
-  const tgz = join(CACHE, `${name}.tar.gz`);
-  const base = `https://nodejs.org/dist/${NODE_VERSION}`;
-  run('curl', ['-fsSL', '-o', tgz, `${base}/${name}.tar.gz`]);
-  const sums = run('curl', ['-fsSL', `${base}/SHASUMS256.txt`]).toString();
-  const want = sums.split('\n').find((l) => l.endsWith(`  ${name}.tar.gz`))?.split(/\s+/)[0];
-  const got = createHash('sha256').update(readFileSync(tgz)).digest('hex');
-  if (!want || want !== got) throw new Error(`${name}.tar.gz 체크섬이 맞지 않는다 (${got} != ${want})`);
-  run('tar', ['-xzf', tgz, '-C', CACHE, `${name}/bin/node`]);
-  rmSync(tgz);
-  return bin;
-}
-
-function bundle(file) {
-  // import.meta.url은 CommonJS에 없다. 단일 실행 파일 안에서는 실행 파일 자신의 경로로 둔다.
-  run(join(ROOT, 'node_modules', '.bin', 'esbuild'), [
-    join(ROOT, 'host', 'app.mjs'),
-    '--bundle',
-    '--platform=node',
-    '--format=cjs',
-    '--target=node26',
-    `--outfile=${file}`,
-    '--define:import.meta.url=__amollaUrl',
-    '--banner:js=const __amollaUrl = require("node:url").pathToFileURL(process.execPath).href;',
-    '--log-level=warning',
-  ]);
-  return file;
-}
-
-function sea(js, out) {
-  const config = join(OUT, 'sea-config.json');
-  writeFileSync(config, JSON.stringify({ main: js, output: out, executable: officialNode(), disableExperimentalSEAWarning: true, useCodeCache: false }));
-  run(officialNode(), ['--build-sea', config], { stdio: 'inherit' });
-  chmodSync(out, 0o755);
-  run('codesign', ['--force', '--sign', '-', out]);
-}
 
 function app(exe) {
   const dir = join(OUT, `${APP_NAME}.app`);
@@ -121,9 +73,7 @@ function dmg(appDir) {
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
-const js = bundle(join(OUT, 'host.cjs'));
-const exe = join(OUT, EXE);
-sea(js, exe);
+const exe = buildHost(`darwin-${arch}`);
 const appDir = app(exe);
 const file = dmg(appDir);
 const mb = (f) => `${(statSync(f).size / 1024 / 1024).toFixed(1)}MB`;
