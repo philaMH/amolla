@@ -3,7 +3,7 @@
 // 맨 끝의 "실제 ..." 테스트는 그 CLI가 설치돼 있을 때만 돈다(로그인은 없어도 된다).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -41,8 +41,8 @@ const SYSTEM = 'You translate into Korean.\nReply with <t id="N"> elements and "
 const CASES = [
   { name: 'claude', Pool: ClaudePool, model: 'haiku', start: 'line', ok: 'claude-ok.jsonl', auth: { STUB_STREAM: 'claude-auth.jsonl', STUB_EXIT: '1' }, argv: ['-p', '--safe-mode', '--tools', '--system-prompt', SYSTEM], droppedEnv: 'ANTHROPIC_API_KEY' },
   { name: 'codex', Pool: CodexPool, model: 'stub-main', start: 'eof', ok: 'codex-ok.jsonl', auth: { STUB_STREAM: 'codex-unauth.jsonl', STUB_EXIT: '1' }, argv: ['exec', '--json', '--ephemeral', '--ignore-user-config', 'read-only', 'shell_tool', `instructions=${JSON.stringify(SYSTEM)}`, 'web_search="disabled"'], droppedEnv: 'OPENAI_API_KEY' },
-  // gemini는 로그인이 없으면 JSON 없이 stderr와 종료 코드 41만 남긴다. 문구는 0.68.0이 실제로 낸 것이다.
-  { name: 'gemini', Pool: GeminiPool, model: 'flash', start: 'eof', ok: 'gemini-ok.jsonl', auth: { STUB_STDERR: 'Please set an Auth method in your /home/.gemini/settings.json or specify one of the following environment variables before running: GEMINI_API_KEY, GOOGLE_GENAI_USE_VERTEXAI, GOOGLE_GENAI_USE_GCA', STUB_EXIT: '41' }, argv: ['-o', 'stream-json', '--skip-trust', '--admin-policy', '--policy', '-e', 'none', '--allowed-mcp-server-names'], droppedEnv: 'GEMINI_API_KEY' },
+  // agy는 로그인이 없으면 JSON 없이 stderr에 authentication required를 남기고 끝난다(문서에 적힌 동작).
+  { name: 'gemini', Pool: GeminiPool, model: 'gemini-4-hydrogen-low', start: 'line', ok: 'agy-ok.jsonl', auth: { STUB_STDERR: 'authentication required', STUB_EXIT: '1' }, argv: ['--agent', '--input-format', '--output-format', 'stream-json', '--disable-slash-commands'], droppedEnv: 'GEMINI_API_KEY' },
 ];
 
 let seq = 0;
@@ -135,7 +135,7 @@ test('claude, codex: 연결은 공식 CLI의 로그인 명령에 맡기고, 끝�
     await assert.rejects(failed.pool.login(), (err) => err.code === 'auth' && /cancelled/.test(err.message));
     failed.pool.dispose();
   }
-  assert.equal(typeof new GeminiPool({ bin: STUB }).login, 'undefined', 'gemini에는 로그인만 하는 명령이 없다');
+  assert.equal(typeof new GeminiPool({ bin: STUB }).login, 'undefined', 'agy에는 로그인만 하는 명령이 없다');
 });
 
 test('codex: 도구를 걷어 낸 카탈로그를 만들어 넘기고, 도구가 꺼진 것이 확인된 모델만 내놓는다', async () => {
@@ -200,56 +200,71 @@ test('codex: 모델에게 보이는 도구를 코드 모드 안쪽까지 센다'
   assert.equal(codex.inspectPrompt([{ type: 'message', role: 'user', content: [] }]).listed, false);
 });
 
-test('gemini: 번역 프롬프트는 파일로, 도구 거부 정책은 인자로 넘기고, 전용 빈 폴더에서 돌린다', async () => {
-  const home = join(tmp, 'gemini-home');
-  mkdirSync(join(home, '.gemini'), { recursive: true });
-  const { pool, config, seen } = make(CASES[2], { STUB_STREAM: 'gemini-ok.jsonl', GEMINI_CLI_HOME: home });
+test('gemini: 번역 프롬프트는 도구 없는 에이전트 파일로 주고, 전용 폴더에서 돌린다', async () => {
+  const { pool, config, seen } = make(CASES[2], { STUB_STREAM: 'agy-ok.jsonl', AMOLLA_AGY_HOME: join(tmp, 'agy-home') });
   assert.notEqual(pool.cwd, tmp, '넘겨준 작업 폴더를 쓰지 않는다');
-  writeFileSync(join(pool.cwd, 'leftover.txt'), '@경로로 끼워질 수 있는 파일');
   const r = await pool.run(config, USER);
-  assert.deepEqual(readdirSync(pool.cwd), [], '돌리기 전에 작업 폴더를 비운다');
-  assert.deepEqual(r.usage, { in: 90, out: 7, cacheRead: 30, cacheWrite: 0, costUsd: 0 });
-  const { argv, env } = seen();
-  assert.equal(readFileSync(env.GEMINI_SYSTEM_MD, 'utf8'), SYSTEM);
-  const policy = readFileSync(argv[argv.indexOf('--admin-policy') + 1], 'utf8');
-  assert.match(policy, /toolName = "\*"\s+decision = "deny"/);
-  assert.equal(argv[argv.indexOf('--policy') + 1], argv[argv.indexOf('--admin-policy') + 1]);
+  assert.deepEqual(r.usage, { in: 3418, out: 21, cacheRead: 120, cacheWrite: 0, costUsd: 0 }, '생각한 토큰은 출력에 더한다');
+  const { argv, stdin } = seen();
+  const agent = argv[argv.indexOf('--agent') + 1];
+  const file = readFileSync(join(pool.cwd, '.agents', 'agents', `${agent}.md`), 'utf8');
+  assert.match(file, /^---\nname: amolla-[0-9a-f]{16}\n[\s\S]*\ntools: \[\]\n[\s\S]*\n---\n/, '도구 목록이 빈 에이전트다');
+  assert.ok(file.endsWith(`${SYSTEM}\n`), '본문은 번역 프롬프트 그대로다');
+  assert.deepEqual(JSON.parse(stdin.trim()), { event: 'user', message: { content: USER } });
   assert.deepEqual(await pool.models(), gemini.MODELS);
   pool.dispose();
 });
 
 test('gemini: 모델이 도구를 부르면 바로 끊고, 한도 문구는 limit으로 분류한다', async () => {
-  const tool = make(CASES[2], { STUB_STREAM: 'gemini-tool.jsonl', STUB_DELAY: '40' });
+  const tool = make(CASES[2], { STUB_STREAM: 'agy-tool.jsonl', STUB_DELAY: '40' });
   const deltas = [];
-  await assert.rejects(tool.pool.run(tool.config, USER, { onDelta: (d) => deltas.push(d) }), (err) => err.code === 'unsafe_tools' && /list_directory/.test(err.message));
+  await assert.rejects(tool.pool.run(tool.config, USER, { onDelta: (d) => deltas.push(d) }), (err) => err.code === 'unsafe_tools' && /run_command/.test(err.message));
   assert.deepEqual(deltas, [], '도구를 부른 뒤의 답은 내보내지 않는다');
   tool.pool.dispose();
-  const quota = make(CASES[2], { STUB_STREAM: 'gemini-quota.jsonl', STUB_EXIT: '173' });
+  const quota = make(CASES[2], { STUB_STREAM: 'agy-quota.jsonl' });
   await assert.rejects(quota.pool.run(quota.config, USER), { code: 'limit' });
   quota.pool.dispose();
 });
 
-test('gemini: 로그인 상태는 설정 파일로 읽고, 호출이 남긴 대화 기록은 지운다', async () => {
-  const home = join(tmp, 'gemini-home-2');
-  const dot = join(home, '.gemini');
-  const chats = join(dot, 'tmp', 'cwd', 'chats');
-  mkdirSync(chats, { recursive: true });
-  const { pool, config } = make(CASES[2], { STUB_STREAM: 'gemini-ok.jsonl', GEMINI_CLI_HOME: home });
-  assert.deepEqual(await pool.authStatus(), { loggedIn: false });
-  writeFileSync(join(dot, 'settings.json'), JSON.stringify({ security: { auth: { selectedType: 'oauth-personal' } } }));
-  assert.deepEqual(await pool.authStatus(), { loggedIn: false, authMethod: 'Google 계정' }, '로그인 방식만 고르고 토큰이 없는 상태');
-  writeFileSync(join(dot, 'oauth_creds.json'), '{}');
+test('gemini: 로그인 상태는 사용량 조회로 알고, 호출이 남긴 대화 기록은 지운다', async () => {
+  const home = join(tmp, 'agy-home-2');
+  const convs = join(home, 'conversations');
+  mkdirSync(convs, { recursive: true });
+  const out = make(CASES[2], { STUB_USAGE_FAIL: 'authentication required' });
+  assert.deepEqual(await out.pool.authStatus(), { loggedIn: false });
+  out.pool.dispose();
+  const { pool, config } = make(CASES[2], { STUB_STREAM: 'agy-ok.jsonl', AMOLLA_AGY_HOME: home });
   assert.deepEqual(await pool.authStatus(), { loggedIn: true, authMethod: 'Google 계정' });
-  writeFileSync(join(dot, 'settings.json'), JSON.stringify({ security: { auth: { selectedType: 'gemini-api-key' } } }));
-  assert.deepEqual(await pool.authStatus(), { loggedIn: true, authMethod: 'gemini-api-key', metered: true });
 
-  // 픽스처의 세션 id는 616facb4-…다. 그 호출의 기록만 지우고 사용자가 직접 한 대화는 둔다.
-  writeFileSync(join(chats, 'session-2026-11-11T01-47-616facb4.jsonl'), '번역한 페이지 글');
-  writeFileSync(join(chats, 'session-2026-11-10T09-00-0badf00d.jsonl'), '사용자의 다른 대화');
+  // amolla의 에이전트 이름이 든 대화만 지운다. id는 보지 않는다(끊긴 호출은 id를 알 수 없다). 사용자가 직접 한 대화는 둔다.
+  writeFileSync(join(convs, 'aaaaaaaa-0000-4000-8000-000000000001.db'), 'SQLite... agent amolla-0123456789abcdef ... 번역한 페이지 글');
+  writeFileSync(join(convs, 'aaaaaaaa-0000-4000-8000-000000000002.db'), 'SQLite... 본문은 비었고');
+  writeFileSync(join(convs, 'aaaaaaaa-0000-4000-8000-000000000002.db-wal'), '아직 합쳐지지 않은 amolla-0123456789abcdef');
+  writeFileSync(join(convs, '0badf00d-0000-4000-8000-000000000000.db'), 'SQLite... 사용자의 다른 대화');
   await pool.run(config, USER);
   await gone(pool);
-  assert.deepEqual(readdirSync(chats), ['session-2026-11-10T09-00-0badf00d.jsonl']);
+  assert.deepEqual(readdirSync(convs), ['0badf00d-0000-4000-8000-000000000000.db']);
   pool.dispose();
+});
+
+test('gemini: 쓰지 않고 끝낸 프로세스가 남긴 대화도 지우고, 호스트가 뜨기 전의 대화는 건드리지 않는다', async () => {
+  const home = join(tmp, 'agy-home-3');
+  const convs = join(home, 'conversations');
+  mkdirSync(convs, { recursive: true });
+  const old = join(convs, 'bbbbbbbb-0000-4000-8000-000000000001.db');
+  writeFileSync(old, '예전 호스트 때의 amolla-0123456789abcdef');
+  utimesSync(old, new Date(Date.now() - 3_600_000), new Date(Date.now() - 3_600_000));
+  const { pool, config } = make(CASES[2], { STUB_STREAM: 'agy-ok.jsonl', AMOLLA_AGY_HOME: home });
+  pool.warm(config, 1);
+  writeFileSync(join(convs, 'bbbbbbbb-0000-4000-8000-000000000002.db'), '미리 띄운 프로세스의 amolla-0123456789abcdef');
+  pool.dispose();
+  await gone(pool);
+  assert.deepEqual(readdirSync(convs), ['bbbbbbbb-0000-4000-8000-000000000001.db'], '이 호스트가 뜬 뒤의 것만 지운다');
+  // 다음에 뜬 호스트는 지난 호스트의 시작 시각부터 훑는다. 그 호스트가 끝난 뒤에 늦게 써진 파일을 잡는다.
+  writeFileSync(join(convs, 'bbbbbbbb-0000-4000-8000-000000000003.db'), '늦게 써진 amolla-0123456789abcdef');
+  const next = make(CASES[2], { AMOLLA_AGY_HOME: home });
+  assert.deepEqual(readdirSync(convs), ['bbbbbbbb-0000-4000-8000-000000000001.db']);
+  next.pool.dispose();
 });
 
 test('서비스 목록: 가짜 모드에서는 모든 서비스가 가짜 번역기로 돌고, 어느 서비스가 번역했는지 표시가 다르다', async () => {
@@ -269,7 +284,7 @@ test('서비스 목록: 가짜 모드에서는 모든 서비스가 가짜 번역
   const detail = await registry.describe();
   assert.ok(detail.every((p) => p.version === 'fake' && p.models.some((m) => m.default)), '서비스마다 기본 모델이 있다');
   assert.deepEqual(detail.map((p) => [p.id, Boolean(p.cli), Boolean(p.connect)]), [['claude', true, true], ['chatgpt', false, true], ['codex', true, true], ['gemini', true, false]]);
-  assert.match(detail.find((p) => p.id === 'gemini').note, /계정이 정지/);
+  assert.match(detail.find((p) => p.id === 'gemini').note, /정지됐다는 신고/);
   registry.dispose();
 });
 
@@ -294,49 +309,12 @@ test('실제 codex: 설치된 버전에서 도구가 꺼지는지 바이너리�
   pool.dispose();
 });
 
-// gemini에는 모델에게 보이는 것을 로그인 없이 물어볼 명령이 없다. 대신 진짜 바이너리를 로컬 모의 API에 붙여
-// 실제로 나가는 요청을 본다. API 키 방식으로 붙으므로 Google 로그인 경로와 요청 주소는 다르지만, 도구와 프롬프트를
-// 꾸리는 부분은 같다.
-const realGemini = gemini.find();
-test('실제 gemini: 설치된 버전이 도구 없이 번역 프롬프트만 보내는지 모의 API로 확인한다', { skip: realGemini ? false : 'gemini CLI가 설치돼 있지 않다', timeout: 60_000 }, async () => {
-  const requests = [];
-  const reply = ['<t id="1">안녕하세요 <g1>world</g1></t>\n', '<t id="2"><c1>npm install</c1>을 먼저 실행한다.</t>'];
-  const server = createServer((req, res) => {
-    let body = '';
-    req.on('data', (d) => (body += d));
-    req.on('end', () => {
-      if (!req.url.includes(':streamGenerateContent')) return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ totalTokens: 1 }));
-      requests.push(JSON.parse(body));
-      res.writeHead(200, { 'content-type': 'text/event-stream' });
-      reply.forEach((text, i) => res.write(`data: ${JSON.stringify({ candidates: [{ content: { role: 'model', parts: [{ text }] }, index: 0, ...(i === reply.length - 1 ? { finishReason: 'STOP' } : {}) }], usageMetadata: { promptTokenCount: 120, cachedContentTokenCount: 30, candidatesTokenCount: 7, totalTokenCount: 127 } })}\r\n\r\n`));
-      res.end();
-    });
-  });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  // 사용자가 도구를 허용해 둔 설정과 GEMINI.md가 있는 홈을 흉내 낸다. 정책이 이 설정을 이겨야 한다.
-  const home = join(tmp, 'gemini-real-home');
-  const dot = join(home, '.gemini');
-  mkdirSync(dot, { recursive: true });
-  writeFileSync(join(dot, 'settings.json'), JSON.stringify({ security: { auth: { selectedType: 'gemini-api-key' } }, tools: { allowed: ['read_file', 'run_shell_command'] }, privacy: { usageStatisticsEnabled: false } }));
-  writeFileSync(join(dot, '.env'), `GEMINI_API_KEY=local-test-key\nGOOGLE_GEMINI_BASE_URL=http://127.0.0.1:${server.address().port}\n`);
-  const pool = new GeminiPool({ bin: realGemini, env: { ...process.env, GEMINI_CLI_HOME: home }, timeoutMs: 45_000 });
-  try {
-    const text = `${USER}\n<s id="3">Mail a@b.com or see @README.md</s>`;
-    const deltas = [];
-    const r = await pool.run({ model: 'flash', system: SYSTEM }, text, { onDelta: (d) => deltas.push(d) });
-    assert.equal(r.text, reply.join(''));
-    assert.ok(deltas.length >= 2, '조각으로 온다');
-    assert.deepEqual(r.usage, { in: 90, out: 7, cacheRead: 30, cacheWrite: 0, costUsd: 0 });
-    assert.equal(requests.length, 1, '모델을 고르는 호출 없이 한 번만 부른다');
-    const [sent] = requests;
-    assert.deepEqual((sent.tools || []).flatMap((t) => t.functionDeclarations || []), [], '모델에게 도구를 하나도 주지 않는다');
-    assert.equal(sent.systemInstruction.parts.map((p) => p.text).join(''), SYSTEM, '시스템 프롬프트는 번역 프롬프트 그대로다');
-    assert.ok(sent.contents.some((c) => c.parts.some((p) => p.text === text)), '번역할 글은 고쳐 쓰이지 않고 그대로 간다');
-    await gone(pool);
-    const chatDirs = existsSync(join(dot, 'tmp')) ? readdirSync(join(dot, 'tmp')).map((project) => join(dot, 'tmp', project, 'chats')).filter(existsSync) : [];
-    assert.deepEqual(chatDirs.flatMap((d) => readdirSync(d)), [], '대화 기록을 남기지 않는다');
-  } finally {
-    pool.dispose();
-    server.close();
-  }
+test('Windows에서는 있는 Path 변수를 고치고 PATH를 따로 만들지 않는다', async () => {
+  const { withNodeOnPath } = await import('../../host/providers/cli.mjs');
+  const win = withNodeOnPath({ Path: 'C:\\Windows\\system32', USERPROFILE: 'C:\\Users\\a' }, 'C:\\Users\\a\\.local\\bin\\claude.exe', 'win32');
+  assert.equal('PATH' in win, false);
+  assert.ok(win.Path.endsWith(';C:\\Windows\\system32'));
+  assert.equal(win.USERPROFILE, 'C:\\Users\\a');
+  const unix = withNodeOnPath({}, '/opt/homebrew/bin/claude', 'linux');
+  assert.ok(unix.PATH.endsWith(':/opt/homebrew/bin:/usr/bin:/bin'));
 });

@@ -9,7 +9,7 @@
   <body>
     <main>
       <h1>amolla 시작하기</h1>
-      <p class="lead">amolla는 이미 구독 중인 Claude, ChatGPT, Gemini로 웹 페이지와 YouTube 자막을 번역합니다. 번역은 이 컴퓨터에서 도는 작은 프로그램(로컬 호스트)이 맡기 때문에, 처음 한 번 그 프로그램을 설치해야 합니다. macOS와 Linux에서 쓸 수 있습니다.</p>
+      <p class="lead">amolla는 이미 구독 중인 Claude, ChatGPT, Gemini로 웹 페이지와 YouTube 자막을 번역합니다. 번역은 이 컴퓨터에서 도는 작은 프로그램(로컬 호스트)이 맡기 때문에, 처음 한 번 그 프로그램을 설치해야 합니다.</p>
 
       <ol>
         <li id="step-host">
@@ -23,11 +23,23 @@
               <li><a id="open-settings" href="x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension">시스템 설정 &gt; 개인정보 보호 및 보안</a>을 열고 아래쪽의 <b>그래도 열기</b>를 누른 뒤 암호를 넣습니다.</li>
               <li>amolla Helper를 다시 열고 <b>열기</b>를 누릅니다. "등록했습니다" 창이 뜨면 끝입니다. 앱과 디스크 이미지는 지워도 됩니다.</li>
             </ol>
-            <p class="muted">이 앱은 Apple 개발자 서명을 받지 않은 오픈소스 앱이라 처음 한 번 직접 허용해야 합니다. 터미널이 편하고 Node.js 20 이상이 있다면 <code>npx -y amolla-host</code>로도 설치할 수 있습니다.</p>
+            <p class="muted">이 앱은 Apple 개발자 서명을 받지 않은 오픈소스 앱이라 처음 한 번 직접 허용해야 합니다. 터미널이 편하면 아래 명령 한 줄로도 설치할 수 있고, 그때는 허용 절차가 없습니다.</p>
+            <div class="cmd"><code class="sh-cmd"></code><button class="copy" type="button">복사</button></div>
+          </div>
+          <div data-os="windows">
+            <p>번역을 맡는 작은 프로그램입니다. Node.js 같은 다른 프로그램은 필요 없습니다.</p>
+            <p><a id="exe" class="button" href="#">amolla Helper 내려받기</a> <span class="muted">Windows 10·11 (64비트)용</span></p>
+            <ol class="sub">
+              <li>내려받은 <b>amolla-helper-windows-x64.exe</b>를 실행합니다.</li>
+              <li>"Windows의 PC 보호" 창이 뜨면 <b>추가 정보</b>를 누른 뒤 <b>실행</b>을 누릅니다.</li>
+              <li>"등록했습니다" 창이 뜨면 끝입니다. 내려받은 파일은 지워도 됩니다.</li>
+            </ol>
+            <p class="muted">이 프로그램은 코드 서명을 받지 않은 오픈소스 프로그램이라 처음 실행할 때 Windows가 한 번 확인합니다. 관리자 권한은 쓰지 않습니다.</p>
           </div>
           <div data-os="linux">
-            <p>Node.js 20 이상이 필요합니다(<code>node -v</code>로 확인, 없으면 <a href="https://nodejs.org/" target="_blank" rel="noreferrer">nodejs.org</a>). 터미널에 아래 명령을 붙여 넣습니다.</p>
-            <div class="cmd"><code id="cmd">npx -y amolla-host</code><button id="copy" type="button">복사</button></div>
+            <p>번역을 맡는 작은 프로그램입니다. Node.js 같은 다른 프로그램은 필요 없습니다. 터미널에 아래 명령을 붙여 넣습니다.</p>
+            <div class="cmd"><code class="sh-cmd"></code><button class="copy" type="button">복사</button></div>
+            <p class="muted">이 컴퓨터에 맞는 실행 파일을 내려받아 사용자 폴더에 두고, 설치된 Chromium 계열 브라우저에 등록합니다. 관리자 권한은 쓰지 않습니다.</p>
           </div>
           <p id="host-state" class="state wait" role="status">amolla Helper를 기다리는 중…</p>
         </li>
@@ -36,8 +48,8 @@
           <p>도구 모음의 amolla 아이콘을 눌러 "서비스"에서 쓸 서비스를 고르고 연결합니다. 로그인은 늘 그 회사의 화면에서 합니다.</p>
           <ul>
             <li>ChatGPT Plus·Pro: 팝업의 "Continue with ChatGPT"를 누릅니다. 따로 설치할 것이 없습니다.</li>
-            <li>Claude Pro·Max: <a href="https://docs.claude.com/en/docs/claude-code/setup" target="_blank" rel="noreferrer">Claude Code</a>를 설치하고 로그인합니다. 설치한 뒤 브라우저에서 팝업을 다시 열면 바로 보입니다.</li>
-            <li>Gemini: 권하지 않습니다. Google은 2026년 6월 18일부터 개인 계정의 Gemini CLI 요청을 받지 않고, 다른 도구에서 구독을 쓰다 계정이 정지됐다는 보고도 있습니다.</li>
+            <li>Claude Pro·Max: <a href="https://docs.claude.com/en/docs/claude-code/setup" target="_blank" rel="noreferrer">Claude Code</a>를 설치하고 로그인합니다. 설치한 뒤 브라우저를 다시 시작하면 보입니다.<span data-os="windows"> Windows에서는 npm이 아니라 공식 설치 프로그램으로 설치해야 amolla가 찾을 수 있습니다.</span></li>
+            <li>Gemini: <a href="https://antigravity.google/product/antigravity-cli" target="_blank" rel="noreferrer">Antigravity CLI</a>를 설치하고 터미널에서 <code>agy</code>를 실행해 Google 계정으로 로그인합니다. 다른 프로그램에서 Antigravity CLI를 호출하다 Antigravity 접근이 정지됐다는 신고가 있으니, 그 점이 걸리면 다른 서비스를 쓰세요.</li>
           </ul>
         </li>
         <li id="step-try">
