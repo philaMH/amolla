@@ -1,4 +1,4 @@
-# 구독을 서드파티 확장에서 쓰는 것에 대한 각 회사 약관 (2026-11-12 조사)
+# 구독을 서드파티 확장에서 쓰는 것에 대한 각 회사 약관 (2026-11-12 조사, Gemini는 2026-12-08에 다시 조사)
 
 인용은 원문 그대로 두었다. 조사할 때 직접 열어 보지 못한 문서는 "확인 못 함"으로 표시했다. 법률 자문이 아니다. 공개 배포 전에 각 회사의 최신 문서를 다시 확인한다.
 
@@ -44,25 +44,38 @@ Codex CLI 경로(https://learn.chatgpt.com/docs/auth)는 이렇게 권한다.
 
 금지는 아니지만 공식 경로는 Sign in with ChatGPT이므로 스토어 안내에서는 그쪽을 기본으로 둔다.
 
-## Gemini (Google): 지금 구성으로는 쓰지 않는 게 맞다
+## Gemini (Google Antigravity): 방식은 허용, 용도는 회색
 
-https://geminicli.com/docs/resources/tos-privacy/ (Last updated: Apr 10, 2026)
+Google은 2026-06-18에 개인 계정의 Gemini CLI를 Antigravity CLI로 바꿨다. amolla의 Gemini는 Antigravity CLI(`agy`)의 헤드리스 모드로 돈다.
 
-> "Unpaid tier and Google One users: Gemini CLI was replaced by Antigravity CLI on June 18th, 2026."
+https://developers.googleblog.com/en/an-important-update-transitioning-gemini-cli-to-antigravity-cli/ (2026-05-19)
 
-Google 개발자 블로그(2026-05-19, "transitioning Gemini CLI to Antigravity CLI")에 따르면 Gemini CLI는 2026-06-18부터 개인 계정, Code Assist 무료, Google AI Pro/Ultra 사용자의 요청을 처리하지 않는다. 유료 API 키로는 계속 쓸 수 있다. 이 문장의 원문은 확인하지 못했다.
+> "On June 18, 2026, Gemini CLI and Gemini Code Assist IDE extensions will stop serving requests for Google AI Pro and Ultra, as well as those using it free of charge using Gemini Code Assist for individuals."
 
-후속 제품의 약관(https://antigravity.google/terms 6조):
+https://antigravity.google/terms (날짜 표기 없음. 2026-12-01쯤 개정됐다는 보도가 있다)
 
-> "Using third party software, tools, or services to access the Service (e.g. using OpenClaw with Antigravity OAuth)" ... "is a breach of this Agreement."
+> "Do not abuse, harm, interfere with, or disrupt the Service. This includes, but is not limited to: (a) using entitlements or credentials (such as OAuth tokens) provided by the Antigravity service directly within third-party software, tools, or services outside the official Antigravity runtime; (b) modifying or bypassing the Antigravity runtime, or repurposing the Antigravity harness to act as a raw model proxy for an external agent loop or inference backend; or (c) sharing, pooling, or reselling individual entitlements across multiple users."
 
-> "Such actions may be grounds for suspension or termination of your Antigravity and/or Gemini CLI accounts."
+> "However, running the unmodified Antigravity harness through its supported interfaces—such as wrapping it with a third-party user interface (e.g., via agent client protocol), calling it as a tool or subagent from another harness, using the Antigravity CLI in headless mode, or configuring it through supported customization and extension mechanisms (such as custom agents, MCP servers, skills, rules, hooks, plugins, or supported prompt extensions)—is permitted."
 
-결론: amolla의 Gemini 연동(개인 Google 계정으로 로그인한 Gemini CLI)은 동작하지 않을 가능성이 높다. Antigravity로 옮기는 것도 약관에 걸린다. 스토어 버전에서는 Gemini를 빼거나 "Gemini API 키" 방식으로 바꾸는 것이 안전하다.
+> "Violations may result in suspension of your Antigravity access with an appeal path for re-enablement. This will have no impact on your broader Google account."
+
+https://antigravity.google/docs/faq
+
+> "To connect a third-party coding agent directly to Gemini models outside Antigravity, use a Gemini API key from Google AI Studio or Gemini Enterprise Agent Platform."
+
+amolla가 쓰는 방식은 허용 문장에 그대로 나온다. 수정하지 않은 `agy`를 헤드리스 모드로 실행하고, 지원되는 설정 수단인 커스텀 에이전트로 구성한다. 토큰을 읽지 않으므로 (a)가 아니고, 사용자마다 자기 계정으로 돌므로 (c)도 아니다.
+
+걸리는 것은 (b)다. amolla는 안전을 위해 도구를 모두 끄고 번역 추론만 시킨다. 이것이 "raw model proxy ... inference backend"로 읽힐 수 있다. 이 용어의 공식 정의는 없고, 약관이 든 허용 예시는 모두 에이전트를 에이전트로 쓰는 경우다.
+
+개정 뒤(2026-12-03~06)에도 공식 `agy`를 헤드리스로만 호출했는데 정지됐다는 신고가 Google 포럼에 세 건 있다. 모두 본인 신고이고 Google이 원인을 확인해 준 건은 없다.
+
+약관에 확장을 배포하는 쪽을 규율하는 조항은 찾지 못했다. 위험은 쓰는 사람에게 가고, 약관상 그 범위는 Antigravity 접근 정지다.
 
 ## 확인하지 못한 문서
 
 - OpenAI Sign in with ChatGPT Terms, Terms of Use 원문 (403)
 - Anthropic Consumer Terms 영문 원문
-- Google AI Pro / Google One 추가 약관
-- Gemini CLI 약관의 제3자 접근 조항 전문
+- Antigravity 약관과 FAQ의 정확한 개정일, "raw model proxy"의 공식 정의
+- 번역 같은 비코딩 용도에 대한 Google의 입장
+- 개정 뒤 정지 신고의 실제 원인

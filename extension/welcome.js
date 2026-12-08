@@ -1,16 +1,22 @@
 // 처음 설치했을 때 열리는 안내 페이지. 로컬 호스트가 등록될 때까지 2초마다 확인해서 다음 단계를 알려 준다.
 const $ = (id) => document.getElementById(id);
-const INSTALL = $('cmd').textContent;
 const EXAMPLE = 'https://en.wikipedia.org/wiki/Machine_translation';
-// macOS용 디스크 이미지를 올려 둔 곳. scripts/build-mac.mjs가 만든 dist/amolla-helper-mac-<arch>.dmg를
-// 그 이름 그대로 GitHub 릴리스에 올리면 이 주소가 늘 최신을 가리킨다.
+// 설치 파일을 올려 둔 곳. scripts/build-mac.mjs와 scripts/build-host.mjs가 dist/ 에 만든 파일을 그 이름 그대로
+// GitHub 릴리스에 올리면 이 주소가 늘 최신을 가리킨다.
 const DOWNLOAD_BASE = 'https://github.com/philaMH/amolla/releases/latest/download';
+const SH_INSTALL = `curl -fsSL ${DOWNLOAD_BASE}/install.sh | sh`;
 
-// 운영체제와 칩에 맞는 설치 방법만 보여 준다. 칩을 알 수 없으면 Apple Silicon으로 두고 Intel 링크를 같이 적는다.
+// 운영체제에 맞는 설치 방법만 보여 준다.
 const ua = navigator.userAgentData;
-const isMac = ua ? ua.platform === 'macOS' : /Mac/.test(navigator.platform);
-document.querySelectorAll('[data-os]').forEach((el) => (el.hidden = el.dataset.os !== (isMac ? 'mac' : 'linux')));
+const platform = ua?.platform || navigator.platform;
+const os = /mac/i.test(platform) ? 'mac' : /win/i.test(platform) ? 'windows' : 'linux';
+const isMac = os === 'mac';
+// data-os에는 그 요소를 보여 줄 운영체제를 띄어쓰기로 나눠 적는다.
+document.querySelectorAll('[data-os]').forEach((el) => (el.hidden = !el.dataset.os.split(' ').includes(os)));
+document.querySelectorAll('.sh-cmd').forEach((el) => (el.textContent = SH_INSTALL));
+$('exe').href = `${DOWNLOAD_BASE}/amolla-helper-windows-x64.exe`;
 if (isMac) {
+  // 칩을 알 수 없으면 Apple Silicon으로 둔다.
   const arch = await ua?.getHighEntropyValues(['architecture']).then((v) => v.architecture).catch(() => null);
   const intel = arch === 'x86';
   $('dmg').href = `${DOWNLOAD_BASE}/amolla-helper-mac-${intel ? 'x64' : 'arm64'}.dmg`;
@@ -22,11 +28,13 @@ $('open-settings').addEventListener('click', (e) => {
   chrome.tabs.create({ url: e.currentTarget.href });
 });
 
-$('copy').addEventListener('click', async () => {
-  await navigator.clipboard.writeText(INSTALL);
-  $('copy').textContent = '복사됨';
-  setTimeout(() => ($('copy').textContent = '복사'), 1500);
-});
+for (const button of document.querySelectorAll('button.copy')) {
+  button.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(SH_INSTALL);
+    button.textContent = '복사됨';
+    setTimeout(() => (button.textContent = '복사'), 1500);
+  });
+}
 $('try').addEventListener('click', () => chrome.tabs.create({ url: EXAMPLE }));
 
 const shortcut = (await chrome.commands.getAll()).find((c) => c.name === 'toggle-translate')?.shortcut;
@@ -40,14 +48,14 @@ async function check() {
     state.className = 'state wait';
     state.textContent =
       code === 'host_forbidden'
-        ? `로컬 호스트가 이 확장을 허용하지 않습니다. ${isMac ? 'amolla Helper를 최신 버전으로 받아 다시 여세요' : '명령을 다시 실행하세요'}.`
+        ? `amolla Helper가 이 확장을 허용하지 않습니다. ${os === 'linux' ? '명령을 다시 실행하세요' : 'amolla Helper를 최신 버전으로 받아 다시 여세요'}.`
         : code === 'host_exited'
-          ? isMac
-            ? 'amolla Helper가 시작되지 못했습니다. 앱을 한 번 더 열어 다시 등록하세요.'
-            : '로컬 호스트가 시작되지 못했습니다. node -v가 v20 이상인지 확인하고 명령을 다시 실행하세요.'
-          : isMac
-            ? 'amolla Helper를 기다리는 중… 앱을 열어 등록하면 여기가 바뀝니다.'
-            : '로컬 호스트를 기다리는 중… 명령을 실행하면 여기가 바뀝니다.';
+          ? os === 'linux'
+            ? 'amolla Helper가 시작되지 못했습니다. 명령을 다시 실행하세요.'
+            : 'amolla Helper가 시작되지 못했습니다. 내려받은 파일을 한 번 더 열어 다시 등록하세요.'
+          : os === 'linux'
+            ? 'amolla Helper를 기다리는 중… 명령을 실행하면 여기가 바뀝니다.'
+            : 'amolla Helper를 기다리는 중… 내려받은 파일을 열어 등록하면 여기가 바뀝니다.';
     setTimeout(check, 2000);
     return;
   }
