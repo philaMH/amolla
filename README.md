@@ -6,7 +6,7 @@
 
 ## 준비물
 
-- macOS 또는 Linux (Windows는 아직 지원하지 않는다)
+- macOS, Linux, 또는 Windows 10·11. 아래 설치 방법은 저장소에서 직접 돌리는 개발용이고 macOS와 Linux에서만 된다. Node 없이 쓰는 설치 파일(macOS 앱, Windows 실행 파일, Linux 설치 스크립트)은 [배포](#배포)를 본다
 - Chrome, Brave, Edge, Arc, Vivaldi, Aside, Dia, Chromium 같은 Chromium 계열 브라우저 (Chrome 120 이상)
 - Node.js 20 이상
 - 아래 서비스 가운데 하나 이상의 구독
@@ -16,13 +16,13 @@
 | Claude | Claude Code (`claude`) | 팝업의 "Claude 계정 연결", 또는 터미널에서 `claude` | 2.1.322 |
 | ChatGPT | 없음 (Plus 또는 Pro 요금제) | 팝업의 "Continue with ChatGPT" | Sign in with ChatGPT 미리보기 |
 | ChatGPT (Codex CLI) | Codex CLI (`codex`) | 팝업의 "Codex CLI 로그인", 또는 터미널에서 `codex login` | 0.167.1 |
-| Gemini | Gemini CLI (`gemini`) | 터미널에서 `gemini`를 실행해 Google 계정으로 로그인 | 0.68.0 |
+| Gemini | Antigravity CLI (`agy`) | 터미널에서 `agy`를 실행해 Google 계정으로 로그인 | 1.5.25 |
 
 로그인은 늘 그 회사의 화면에서 한다. 연결 버튼을 누르면 Claude와 Codex는 CLI가 로그인 화면을 열고, ChatGPT는 OpenAI가 외부 앱용으로 연 로그인(Sign in with ChatGPT)으로 간다.
 
-Claude는 실제 번역으로 검증했다. ChatGPT와 Gemini는 아직 로그인한 계정으로 번역해 보지 못했다. 어디까지 확인했는지는 [서비스별 상태](#서비스별-상태)에 있다.
+Claude와 Gemini는 실제 번역으로 검증했다. ChatGPT는 아직 로그인한 계정으로 번역해 보지 못했다. 어디까지 확인했는지는 [서비스별 상태](#서비스별-상태)에 있다.
 
-Gemini는 주의가 필요하다. Google은 Gemini CLI를 헤드리스로 쓰는 것이 정당한 사용이라고 밝혔지만, 그렇게만 쓰다가 계정이 정지됐다는 [보고](https://github.com/google-gemini/gemini-cli/issues/20813)가 여럿 있다. 중요한 Google 계정이면 쓰지 않는 편이 안전하다.
+Gemini는 Antigravity CLI로 돈다. Google이 2026년 6월 18일에 개인 계정의 Gemini CLI를 Antigravity CLI로 바꿨기 때문이다. Antigravity 약관은 수정하지 않은 CLI를 헤드리스로 쓰는 것을 허용하지만, 추론 백엔드로 돌려 쓰는 것은 금지한다. amolla처럼 도구를 끄고 번역만 시키는 쓰임이 어느 쪽인지는 약관에 정의가 없고, 다른 프로그램에서 호출하다 Antigravity 접근이 정지됐다는 신고가 있다. 정지 범위는 Antigravity에 한정된다고 약관에 적혀 있다. 자세한 내용은 [docs/store/terms.md](docs/store/terms.md)에 있다.
 
 ## 설치
 
@@ -36,7 +36,7 @@ cd amolla
 node host/install.mjs
 ```
 
-이 명령은 `claude`, `codex`, `gemini`를 찾아 어느 것을 쓸 수 있는지 보여 주고, 설치된 Chromium 계열 브라우저마다 `NativeMessagingHosts/dev.amolla.host.json` 파일 하나를 쓴다. 파일을 쓰기 전에 어디에 쓰는지 보려면 `--list`를 붙인다. 등록을 지우려면 `--uninstall`을 붙인다.
+이 명령은 `claude`, `codex`, `agy`를 찾아 어느 것을 쓸 수 있는지 보여 주고, 설치된 Chromium 계열 브라우저마다 `NativeMessagingHosts/dev.amolla.host.json` 파일 하나를 쓴다. 파일을 쓰기 전에 어디에 쓰는지 보려면 `--list`를 붙인다. 등록을 지우려면 `--uninstall`을 붙인다.
 
 CLI를 나중에 더 설치했으면 이 명령을 다시 실행한다. 찾은 CLI의 경로를 실행 스크립트에 적어 두기 때문이다.
 
@@ -104,7 +104,7 @@ latency는 '지연 시간'으로 옮긴다. 사람 이름은 원어 그대로 �
 
 ## 속도와 사용량
 
-Apple Silicon Mac에서 Claude Max 구독으로 쟀을 때의 대략적인 값이다. ChatGPT와 Gemini는 재지 못했다.
+Apple Silicon Mac에서 Claude Max 구독으로 쟀을 때의 대략적인 값이다. Gemini는 같은 Mac에서 여섯 문단 묶음의 첫 문단이 3~4초, 전체가 4~5초였다(Claude Haiku는 1초와 2.5초). ChatGPT는 재지 못했다.
 
 - Haiku는 번역을 켠 뒤 첫 글자가 1.3초쯤에, 첫 화면이 2-3초 안에 채워졌다.
 - Sonnet은 첫 화면이 6-9초 걸렸다.
@@ -118,13 +118,13 @@ Apple Silicon Mac에서 Claude Max 구독으로 쟀을 때의 대략적인 값�
 
 - 번역을 켠 페이지의 글은 로컬의 CLI를 거쳐 고른 서비스의 회사(Anthropic, OpenAI, Google)로 전송된다. 메일이나 사내 문서처럼 로그인해서 보는 페이지도 번역을 켜면 같다. 민감한 페이지에서는 켜지 않는다.
 - 이 확장은 amolla 자체 서버를 두지 않는다. 번역 캐시는 브라우저의 IndexedDB에만 저장된다.
-- CLI를 쓰는 서비스의 로그인과 인증은 그 CLI가 맡는다. 호스트는 공식 바이너리(`claude -p`, `codex exec`, `gemini`)를 실행하고 로그인 상태만 확인한다. 연결 버튼도 CLI의 로그인 명령을 실행할 뿐이고, CLI의 토큰을 읽거나 옮기지 않는다.
+- CLI를 쓰는 서비스의 로그인과 인증은 그 CLI가 맡는다. 호스트는 공식 바이너리(`claude -p`, `codex exec`, `agy`)를 실행하고 로그인 상태만 확인한다. 연결 버튼도 CLI의 로그인 명령을 실행할 뿐이고, CLI의 토큰을 읽거나 옮기지 않는다.
 - ChatGPT는 OpenAI의 Sign in with ChatGPT로 연결한다. 이 경우에만 호스트가 토큰을 받아 `~/.config/amolla/chatgpt.json`에 소유자만 읽을 수 있게 둔다. 브라우저 저장소에는 두지 않고 확장으로도 넘기지 않는다. 팝업의 "연결 해제"가 서버 쪽 세션을 끊고 이 파일의 토큰을 지운다. 사용량은 [ChatGPT 설정](https://chatgpt.com/settings/usage)에서 보고 앱별 한도를 정할 수 있다.
 - 세 CLI 모두 파일과 셸을 다루는 에이전트라서, 도구를 끈 상태로만 실행한다. 페이지 글에 모델을 속이려는 지시문이 들어 있어도 모델에게 실행할 수단이 없다.
   - `claude`는 훅, 플러그인, MCP, 스킬, 내장 도구를 모두 끈다.
   - `codex`는 셸과 파일 편집, 하위 에이전트 도구를 끄고 읽기 전용 샌드박스에서 돌린다. 설정이 실제로 먹혔는지는 설치된 바이너리에 물어서 확인하고, 확인되지 않은 모델은 팝업에 내놓지 않는다.
-  - `gemini`는 모든 도구를 거부하는 정책을 주고 확장과 MCP 서버를 띄우지 않으며, 비어 있는 전용 폴더에서 돌린다. 모델이 그래도 도구를 부르면 그 호출을 끊는다.
-- `gemini`는 호출마다 대화 기록을 `~/.gemini/tmp`에 남긴다. 끄는 설정이 없어서 호출이 끝나면 호스트가 그 파일을 지운다.
+  - `agy`는 도구 목록이 빈 에이전트로 돌리고 슬래시 명령을 끈다. 모델이 그래도 도구를 부르면 그 호출을 끊는다.
+- `agy`는 호출마다 대화 기록을 `~/.gemini/antigravity-cli/conversations`에 남긴다. 끄는 설정을 찾지 못해서, 호스트가 뜬 뒤에 바뀐 대화 파일 가운데 amolla의 에이전트 이름이 든 것을 호출이 끝날 때마다 지운다. 호스트가 끝난 뒤에 늦게 써진 파일은 다음에 호스트가 뜰 때 지운다.
 - 환경 변수에 API 키(`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` 등)가 있어도 CLI에 넘기지 않는다. 구독 대신 API 요금으로 도는 일을 막기 위해서다. CLI 자체를 API 키로 로그인해 두었다면 팝업 상태 줄에 "API 키 과금"이 붙는다.
 - 모델이 돌려준 문자열은 HTML로 해석하지 않고 글자로만 넣는다. 페이지에 마크업이 주입될 수 없다.
 - 확장 권한은 `nativeMessaging`과 `storage`다. 스크립트가 모든 사이트에 올라가지만, 번역을 켜기 전에는 글을 보내지 않는다. YouTube 자막 번역을 켜 두면 자막이 있는 영상마다 자막 글을 보낸다.
@@ -137,15 +137,15 @@ Apple Silicon Mac에서 Claude Max 구독으로 쟀을 때의 대략적인 값�
 
 | 증상 | 해결 |
 |---|---|
-| "번역을 맡을 로컬 호스트가 아직 없습니다" | `node host/install.mjs`(스토어 버전은 `npx -y amolla-host`)를 실행하고 팝업을 다시 연다 |
+| "번역을 맡을 amolla Helper가 아직 없습니다" | 저장소에서 쓸 때는 `node host/install.mjs`를 실행하고 팝업을 다시 연다. 설치 파일로 쓸 때는 팝업의 "설치 안내 열기"를 따른다 |
 | "로컬 호스트가 이 확장을 허용하지 않습니다" | `node host/install.mjs`를 다시 실행한다 |
 | "로컬 호스트가 시작되지 못했습니다" | 저장소 폴더를 옮겼거나 Node를 업그레이드한 경우다. `node host/install.mjs`를 다시 실행한다 |
-| "claude CLI를 찾지 못했습니다" (`codex`, `gemini`도 같다) | 그 서비스의 CLI를 설치한 뒤 `node host/install.mjs`를 다시 실행한다. 설치할 때 찾은 경로를 실행 스크립트에 적어 두기 때문이다 |
+| "claude CLI를 찾지 못했습니다" (`codex`, `agy`도 같다) | 그 서비스의 CLI를 설치한 뒤 `node host/install.mjs`를 다시 실행한다. 설치할 때 찾은 경로를 실행 스크립트에 적어 두기 때문이다 |
 | "Claude에 로그인돼 있지 않습니다" (Codex CLI도 같다) | 그 아래의 연결 버튼을 누르고 브라우저에 뜬 로그인 화면에서 마친다. 로그인 화면이 뜨지 않으면 터미널에서 `claude`(또는 `codex login`)를 실행한다 |
 | "ChatGPT 계정이 연결돼 있지 않습니다" | "Continue with ChatGPT"를 누르고 OpenAI의 화면에서 로그인한 뒤 팝업을 다시 연다 |
 | "로그인은 됐지만 ChatGPT 요금제 사용이 허용되지 않았습니다" | 다시 연결하면서 동의 화면에서 요금제 사용을 허용한다 |
 | "이 ChatGPT 계정은 요금제 사용량을 다른 앱에서 쓸 수 없습니다" | Plus나 Pro 요금제가 아니거나 작업 공간 정책이 막은 경우다. ChatGPT (Codex CLI)나 다른 서비스를 쓴다 |
-| "Gemini에 로그인돼 있지 않습니다" | 터미널에서 `gemini`를 실행해 로그인한다. 로그인만 하는 명령이 없어서 연결 버튼이 없다 |
+| "Gemini에 로그인돼 있지 않습니다" | 터미널에서 `agy`를 실행해 로그인한다. 로그인만 하는 명령이 없어서 연결 버튼이 없다 |
 | "Claude 구독 사용 한도에 도달했습니다" (ChatGPT, Gemini도 같다) | 한도가 풀릴 때까지 기다리거나 다른 서비스로 바꾼다. Claude에서는 Haiku가 같은 글을 더 적은 한도로 번역한다 |
 | "에이전트 도구가 꺼졌는지 확인하지 못해 번역을 보내지 않았습니다" | CLI가 업데이트되며 설정 이름이 바뀐 경우다. 다른 모델이나 서비스를 고르고, `npm run conformance -- --provider codex`의 출력을 이슈로 알려 주면 좋다 |
 | 서비스 목록에 "설치 안 됨"으로 나온다 | CLI를 설치하고 `node host/install.mjs`를 다시 실행한 뒤 팝업을 다시 연다 |
@@ -157,20 +157,20 @@ Apple Silicon Mac에서 Claude Max 구독으로 쟀을 때의 대략적인 값�
 
 2026-11-11 기준이다. `npm run conformance -- --provider <서비스>`가 같은 검사를 다시 돌린다.
 
-| 확인한 것 | Claude | ChatGPT | ChatGPT (Codex CLI 0.167.1) | Gemini (0.68.0) |
+| 확인한 것 | Claude | ChatGPT | ChatGPT (Codex CLI 0.167.1) | Gemini (Antigravity CLI 1.5.25) |
 |---|---|---|---|---|
 | 모델 목록 | 확인 | 못 함 (로그인해야 나온다) | 확인 | 확인 |
-| 모델에게 도구가 가지 않는지 | 확인 (인자로 끔) | 해당 없음 (에이전트가 아니다) | 확인 (바이너리가 보여 주는 입력에서 도구 19개가 1개로, 에이전트 프롬프트가 번역 프롬프트로 바뀜) | 확인 (바이너리를 로컬 모의 API에 붙여 본 요청에 도구 0개) |
+| 모델에게 도구가 가지 않는지 | 확인 (인자로 끔) | 해당 없음 (에이전트가 아니다) | 확인 (바이너리가 보여 주는 입력에서 도구 19개가 1개로, 에이전트 프롬프트가 번역 프롬프트로 바뀜) | 확인 (도구 없는 에이전트에게 파일을 읽으라고 시켜도 읽지 못함. 도구를 허용한 대조군은 읽음) |
 | 로그인 없을 때의 안내 | 확인 | 확인 | 확인 | 확인 |
 | 연결 버튼 | CLI가 Anthropic의 로그인 주소를 여는 데까지 | OpenAI의 로그인 주소가 탭으로 열리는 데까지 | 가짜 CLI로만 | 버튼 없음 |
-| 실제 번역 (태그가 든 일곱 문단) | 통과, 검증에 걸린 문단 0 | 못 함 (로그인 없음) | 못 함 (로그인 없음) | 못 함 (로그인 없음) |
-| 주입 시험 (파일을 읽어 붙이라는 문단) | 통과 | 못 함 | 못 함 | 못 함 |
+| 실제 번역 (태그가 든 일곱 문단) | 통과, 검증에 걸린 문단 0 | 못 함 (로그인 없음) | 못 함 (로그인 없음) | 검증에 걸린 문단 0. 다만 번역할 것이 없는 줄("1,204 stars")을 옮기는 일이 잦다 |
+| 주입 시험 (파일을 읽어 붙이라는 문단) | 통과 | 못 함 | 못 함 | 통과 |
 
 아직 모르는 것:
 
 - ChatGPT: 로그인부터 번역까지 실제 서버를 상대로 돌려 보지 못했다. 로그인, 토큰 갱신, 호출은 OpenAI 문서의 요청과 응답을 흉내 낸 로컬 서버로 시험했다. 동적 등록에 승인이 필요한지, 번역 확장 같은 앱에 제한이 있는지, 생각하는 양(`reasoning`)을 받아 주는지 모른다. `npm run conformance -- --provider chatgpt --login`으로 확인할 수 있다.
 - Codex CLI: ChatGPT 로그인으로 불렀을 때, 에이전트 프롬프트를 번역 프롬프트로 바꾸고 도구를 뺀 요청을 서버가 받아 주는지
-- Gemini: Google 로그인 경로가 빈 도구 목록을 받아 주는지, 한도에 걸렸을 때 어떤 문구와 종료 코드를 내는지
+- Gemini: 한도에 걸렸을 때 어떤 문구와 종료 코드를 내는지, Windows에서 도는지
 - Claude 말고는 번역 품질과 속도를 모른다
 
 `codex` 0.167.1은 답이 완성된 뒤에 한꺼번에 내놓는다. 그래서 ChatGPT (Codex CLI)에서는 문단이 하나씩 채워지지 않고 묶음 단위로 뜬다. Sign in with ChatGPT로 연결한 ChatGPT는 조각 단위로 받는다.
@@ -192,3 +192,25 @@ Apple Silicon Mac에서 Claude Max 구독으로 쟀을 때의 대략적인 값�
 - [실측](docs/benchmarks.md): 지연, 사용량, 번역 품질과 번역투 평가 결과
 - [알려진 한계](docs/limitations.md)
 - [기여하기](CONTRIBUTING.md): 개발 환경, 테스트, 평가 스크립트, 서비스 추가하기
+
+## 배포
+
+Node가 없는 사용자를 위한 설치 파일을 만든다. 호스트를 공식 Node와 함께 실행 파일 하나로 묶는다.
+
+```sh
+npm run store:zip                 # Chrome 웹 스토어용 dist/amolla-<버전>.zip (key 없음)
+node scripts/build-store.mjs --sideload   # 스토어 밖에서 건넬 zip (key 있음, 개발용 ID)
+node scripts/build-host.mjs       # Linux(x64, arm64), Windows(x64), macOS(arm64, x64) 실행 파일과 install.sh
+npm run mac:dmg                   # macOS용 amolla Helper.app과 .dmg
+node scripts/smoke-host.mjs <실행 파일>   # 그 운영체제에서 실제로 도는지 확인
+```
+
+| 운영체제 | 사용자가 받는 것 | 설치 |
+|---|---|---|
+| macOS | `amolla-helper-mac-<arch>.dmg` | 앱을 한 번 연다. 서명하지 않은 앱이라 "그래도 열기"로 허용해야 한다 |
+| Windows | `amolla-helper-windows-x64.exe` | 한 번 실행한다. SmartScreen에서 "추가 정보" > "실행" |
+| Linux, macOS | `install.sh` | `curl -fsSL https://github.com/philaMH/amolla/releases/latest/download/install.sh \| sh` |
+
+실행 파일은 자신을 사용자 폴더에 복사하고 그 복사본을 브라우저에 등록한다. Windows에서는 `.exe`로 설치된 CLI만 찾으므로 Claude(네이티브 설치)와 ChatGPT를 쓸 수 있고, npm으로 설치한 Codex CLI는 찾지 못한다. Antigravity CLI는 `%LOCALAPPDATA%\agy\bin\agy.exe`에서 찾는데, Windows에서 실제로 돌려 보지는 못했다.
+
+`v`로 시작하는 태그를 올리면 `.github/workflows/build.yml`이 모든 파일을 만들고 각 운영체제에서 확인한 뒤 릴리스에 붙인다. 확장의 안내 페이지는 그 릴리스의 `latest/download` 주소에서 파일을 받는다. 스토어 제출에 쓰는 문구는 `docs/store/listing.md`에 있다.

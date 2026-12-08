@@ -35,7 +35,13 @@ export function checkModel(model) {
 
 /** amolla가 쓰는 캐시 폴더. 없으면 만든다. AMOLLA_CACHE로 옮길 수 있다(테스트용). */
 export function cacheDir(...parts) {
-  const base = process.env.AMOLLA_CACHE || (process.platform === 'darwin' ? join(homedir(), 'Library', 'Caches', 'amolla') : join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'amolla'));
+  const base =
+    process.env.AMOLLA_CACHE ||
+    (process.platform === 'darwin'
+      ? join(homedir(), 'Library', 'Caches', 'amolla')
+      : process.platform === 'win32'
+        ? join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'amolla', 'cache')
+        : join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'amolla'));
   const dir = join(base, ...parts);
   mkdirSync(dir, { recursive: true });
   return dir;
@@ -47,13 +53,15 @@ export function cacheDir(...parts) {
  * @param {{ override?: string, extra?: string[] }} [o] override는 설치 스크립트가 실행 스크립트에 박아 둔 경로(AMOLLA_<이름>)
  */
 export function findBin(name, { override, extra = [] } = {}) {
+  // Windows에서는 .exe만 찾는다. npm이 만드는 .cmd는 셸 없이 실행할 수 없고, 셸을 거치면 프롬프트를 인자로 넘길 때 인용이 깨진다.
+  const file = process.platform === 'win32' ? `${name}.exe` : name;
+  const fixed = process.platform === 'win32' ? [] : [join('/opt/homebrew/bin', file), join('/usr/local/bin', file)];
   const candidates = [
     override,
-    join(homedir(), '.local', 'bin', name),
-    ...extra,
-    join('/opt/homebrew/bin', name),
-    join('/usr/local/bin', name),
-    ...(process.env.PATH || '').split(delimiter).filter(Boolean).map((p) => join(p, name)),
+    join(homedir(), '.local', 'bin', file),
+    ...extra.map((p) => (process.platform === 'win32' && !p.endsWith('.exe') ? `${p}.exe` : p)),
+    ...fixed,
+    ...(process.env.PATH || '').split(delimiter).filter(Boolean).map((p) => join(p, file)),
   ].filter(Boolean);
   return candidates.find((p) => existsSync(p)) || null;
 }
@@ -62,9 +70,14 @@ export function findBin(name, { override, extra = [] } = {}) {
  * 브라우저가 띄운 호스트는 PATH가 거의 비어 있다. npm으로 설치한 CLI는 `#!/usr/bin/env node` 스크립트라서
  * node가 PATH에 없으면 뜨지 않는다. 지금 호스트를 돌리는 node와 CLI가 있는 폴더를 앞에 붙인다.
  */
-function withNodeOnPath(env, bin) {
-  const dirs = [dirname(process.execPath), bin && bin.includes('/') ? dirname(bin) : null, env.PATH || '/usr/bin:/bin'].filter(Boolean);
-  return { ...env, PATH: dirs.join(delimiter) };
+export function withNodeOnPath(env, bin, platform = process.platform) {
+  // Windows의 환경 변수 이름은 대소문자를 가리지 않고 보통 "Path"로 온다. 복사한 객체에서는 그 성질이 사라지므로
+  // 있는 이름을 찾아 그 값을 고친다. PATH를 따로 더하면 Path와 PATH가 함께 넘어가 시스템 경로가 가려질 수 있다.
+  const key = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') || 'PATH';
+  const sep = platform === 'win32' ? ';' : ':';
+  const fallback = platform === 'win32' ? '' : '/usr/bin:/bin';
+  const dirs = [dirname(process.execPath), bin && /[\\/]/.test(bin) ? dirname(bin) : null, env[key] || fallback].filter(Boolean);
+  return { ...env, [key]: dirs.join(sep) };
 }
 
 const zeroUsage = () => ({ in: 0, out: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0 });
@@ -198,7 +211,7 @@ export class CliPool {
     const key = this.#key(config);
     const extra = this.spawnEnv(config);
     const child = spawn(this.bin, this.args(config), { cwd: this.cwd, env: extra ? { ...this.env, ...extra } : this.env, stdio: ['pipe', 'pipe', 'pipe'] });
-    const proc = { child, key, state: 'idle', buf: '', stderr: '', onEvent: null, onExit: null, onClosed: null };
+    const proc = { child, key, state: 'idle', buf: '', stderr: '', backlog: [], onEvent: null, onExit: null, onClosed: null };
     this.all.add(proc);
     // 스트림이 디코딩하게 둔다. 조각마다 따로 문자열로 바꾸면 조각 경계에 걸린 한글 한 글자가 깨진다.
     child.stdout.setEncoding('utf8');
@@ -215,7 +228,10 @@ export class CliPool {
       } catch {
         return;
       }
-      proc.onEvent?.(ev);
+      // 미리 띄워 둔 프로세스는 요청이 붙기 전에도 말을 한다(agy는 뜨자마자 대화 id가 든 init을 낸다).
+      // 버리지 않고 몇 개만 모아 두었다가 요청이 붙을 때 먼저 읽힌다. 뒷정리에 필요한 값이 여기 있다.
+      if (proc.onEvent) proc.onEvent(ev);
+      else if (proc.backlog.length < 8) proc.backlog.push(ev);
     };
     child.stdout.on('data', (d) => {
       proc.buf += d;
@@ -236,7 +252,15 @@ export class CliPool {
       this.all.delete(proc);
       this.idle.get(key)?.delete(proc);
       proc.onExit?.(err, code);
-      proc.onClosed?.();
+      if (proc.onClosed) proc.onClosed();
+      else if (proc.backlog.length) {
+        // 한 번도 쓰이지 않고 끝난 프로세스. 남긴 것이 있으면 지운다.
+        const state = { text: '', note: '' };
+        try {
+          for (const ev of proc.backlog) this.read(ev, state);
+          this.cleanup(state);
+        } catch {}
+      }
     };
     child.on('error', (err) => gone(err));
     child.on('close', (code) => gone(undefined, code));
@@ -333,7 +357,7 @@ export class CliPool {
           this.cleanup(state);
         } catch {}
       };
-      proc.onEvent = (ev) => {
+      const onEvent = (ev) => {
         const r = this.read(ev, state);
         if (!r) return;
         if (r.note) state.note = String(r.note);
@@ -351,6 +375,10 @@ export class CliPool {
           warm,
         });
       };
+
+      proc.onEvent = onEvent;
+      for (const ev of proc.backlog.splice(0)) onEvent(ev);
+      if (settled) return;
 
       this.write(proc.child.stdin, userText, (err) => {
         if (err) fail(`could not write to ${this.name}: ${err.message}`, 'provider_error');

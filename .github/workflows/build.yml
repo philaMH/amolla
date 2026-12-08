@@ -1,0 +1,162 @@
+# 설치 파일을 만들고, 각 운영체제에서 실제로 도는지 확인한다. v로 시작하는 태그를 올리면 릴리스에 붙인다.
+#
+# 실행 파일은 macOS 러너 한 곳에서 모두 만든다(scripts/build-host.mjs가 다른 운영체제용도 만들 수 있고,
+# macOS용은 codesign과 hdiutil이 필요하다). 만든 파일을 Linux와 Windows 러너가 받아 돌려 본다.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.13.0
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: node scripts/build-host.mjs
+      - run: npm run mac:dmg
+      - run: npm run store:zip
+      - run: node scripts/build-store.mjs --sideload
+      - name: macOS 실행 파일 확인
+        run: node scripts/smoke-host.mjs dist/host/darwin-arm64/amolla-host
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          if-no-files-found: error
+          path: |
+            dist/*.gz
+            dist/*.exe
+            dist/*.dmg
+            dist/*.zip
+            dist/install.sh
+
+  smoke:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: linux-x64 }
+          - { os: ubuntu-24.04-arm, target: linux-arm64 }
+          - { os: windows-latest, target: win-x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.13.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: Linux 실행 파일 확인
+        if: runner.os == 'Linux'
+        run: |
+          gunzip -k dist/amolla-host-${{ matrix.target }}.gz
+          chmod +x dist/amolla-host-${{ matrix.target }}
+          node scripts/smoke-host.mjs dist/amolla-host-${{ matrix.target }}
+      - name: 설치 스크립트 확인 (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          work="$(mktemp -d)"
+          AMOLLA_RELEASE_BASE="file://$PWD/dist" AMOLLA_HOSTS_DIR="$work/hosts" AMOLLA_HOST_DIR="$work/host" sh dist/install.sh
+          test -x "$work/host/amolla-host"
+          test -f "$work/hosts/dev.amolla.host.json"
+      - name: Windows 실행 파일 확인
+        if: runner.os == 'Windows'
+        run: node scripts/smoke-host.mjs dist/amolla-helper-windows-x64.exe
+      - name: 레지스트리 등록 확인 (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:AMOLLA_NO_DIALOG = '1'
+          & dist/amolla-helper-windows-x64.exe
+          if ($LASTEXITCODE -ne 0) { throw "등록 모드가 $LASTEXITCODE 로 끝났다" }
+          $manifest = (Get-ItemProperty 'HKCU:\Software\Google\Chrome\NativeMessagingHosts\dev.amolla.host').'(default)'
+          if (-not (Test-Path $manifest)) { throw "등록 파일이 없다: $manifest" }
+          $exe = (Get-Content $manifest -Raw | ConvertFrom-Json).path
+          if (-not (Test-Path $exe)) { throw "등록 파일이 가리키는 실행 파일이 없다: $exe" }
+          node scripts/smoke-host.mjs $exe
+
+  # 호스트가 Windows와 Linux에서 Claude Code를 찾아 실행할 수 있는지 본다. 로그인한 계정이 없어 번역까지는 가지 못한다.
+  # 외부 설치 스크립트에 기대므로 실패해도 릴리스를 막지 않는다.
+  cli:
+    needs: build
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: linux-x64 }
+          - { os: windows-latest, target: win-x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.13.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: Claude Code 설치 (Linux)
+        if: runner.os == 'Linux'
+        run: curl -fsSL https://claude.ai/install.sh | bash
+      - name: Claude Code 설치 (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: irm https://claude.ai/install.ps1 | iex
+      - name: 호스트가 CLI를 실행하는지 확인 (Linux)
+        if: runner.os == 'Linux'
+        env:
+          SMOKE_EXPECT_CLI: claude
+        run: |
+          gunzip -k dist/amolla-host-${{ matrix.target }}.gz
+          chmod +x dist/amolla-host-${{ matrix.target }}
+          node scripts/smoke-host.mjs dist/amolla-host-${{ matrix.target }}
+      - name: 호스트가 CLI를 실행하는지 확인 (Windows)
+        if: runner.os == 'Windows'
+        env:
+          SMOKE_EXPECT_CLI: claude
+        run: node scripts/smoke-host.mjs dist/amolla-helper-windows-x64.exe
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.13.0
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npx playwright-core install --with-deps chromium
+      - run: xvfb-run -a npm run test:e2e
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: 릴리스에 올리기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" dist/* --repo "${{ github.repository }}" --title "${{ github.ref_name }}" --generate-notes

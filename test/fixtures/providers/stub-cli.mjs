@@ -1,17 +1,19 @@
 #!/usr/bin/env node
-// 계약 테스트용 가짜 CLI. claude, codex, gemini 자리에 대신 놓고 녹화해 둔 출력 스트림을 그대로 흘려 준다.
+// 계약 테스트용 가짜 CLI. claude, codex, agy 자리에 대신 놓고 녹화해 둔 출력 스트림을 그대로 흘려 준다.
 // 모델도 로그인도 없이 어댑터의 인자, stdin, 출력 해석, 취소, 오류 분류를 검사한다.
 //
 // 환경 변수
 //   STUB_STREAM   번역 호출에 흘려 줄 JSONL 파일
-//   STUB_START    line: stdin 첫 줄을 받으면 시작하고 stdin이 닫힐 때까지 남는다 (claude의 stream-json 입력)
-//                 eof:  stdin이 닫히면 시작하고 다 흘린 뒤 끝난다 (codex exec -, gemini)
+//   STUB_START    line: stdin 첫 줄을 받으면 시작하고 stdin이 닫힐 때까지 남는다 (claude와 agy의 stream-json 입력)
+//                 eof:  stdin이 닫히면 시작하고 다 흘린 뒤 끝난다 (codex exec -)
 //   STUB_DELAY    줄 사이 간격(ms). 기본 2
 //   STUB_EXIT     다 흘린 뒤의 종료 코드. 기본 0
 //   STUB_STDERR   끝나기 전에 stderr에 쓸 문구 (JSON 없이 stderr와 종료 코드만 남기는 실패)
 //   STUB_LOG      받은 argv와 stdin을 JSON으로 적어 둘 파일
 //   STUB_LOGIN    codex login status가 낼 문구. 기본 "Logged in using ChatGPT"
 //   STUB_LOGIN_FAIL   로그인 명령(claude auth login, codex login)이 실패하며 stderr에 낼 문구. 없으면 성공한다
+//   STUB_EARLY    번역 호출에서 stdin을 기다리지 않고 뜨자마자 낼 한 줄 (agy의 init)
+//   STUB_USAGE_FAIL   agy usage가 실패하며 stderr에 낼 문구. 없으면 한도 한 줄을 낸다
 //   STUB_TOOLS    codex debug prompt-input이 보여 줄 도구 모양: clean(기본) | shell | hidden
 import { readFileSync, writeFileSync } from 'node:fs';
 
@@ -76,7 +78,14 @@ function loginCommand() {
 }
 
 if ((argv[0] === 'auth' && argv[1] === 'login') || (argv[0] === 'login' && argv[1] !== 'status')) loginCommand();
-else if (argv[0] === '--version') say(env.STUB_VERSION || 'stub-cli 0.0.0');
+else if (argv[0] === 'usage') {
+  // agy usage. 로그인이 없으면 실패한다.
+  if (env.STUB_USAGE_FAIL) {
+    process.stderr.write(`${env.STUB_USAGE_FAIL}\n`);
+    process.exit(1);
+  }
+  say('Gemini Models\tWeekly Limit Remaining\t97%\t2026-12-13T19:06:44Z');
+} else if (argv[0] === '--version') say(env.STUB_VERSION || 'stub-cli 0.0.0');
 else if (argv[0] === 'features' && argv[1] === 'list') for (const f of FEATURES) say(`${f.padEnd(40)} stable             true`);
 else if (argv[0] === 'debug' && argv[1] === 'models') say(JSON.stringify(CATALOG));
 else if (argv[0] === 'debug' && argv[1] === 'prompt-input') promptInput();
@@ -86,6 +95,7 @@ else replay();
 // ---------- 번역 호출 ----------
 
 function replay() {
+  if (env.STUB_EARLY) say(env.STUB_EARLY);
   const lines = env.STUB_STREAM ? readFileSync(env.STUB_STREAM, 'utf8').split('\n').filter(Boolean) : [];
   const delay = Number(env.STUB_DELAY ?? 2);
   const untilStdinEnds = env.STUB_START === 'line';

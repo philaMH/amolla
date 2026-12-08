@@ -13,7 +13,7 @@
 // npx로 실행하면(npx -y amolla-host) 이 파일은 npm 캐시 안에 있다. 캐시는 언제든 지워질 수 있으므로
 // 호스트 파일을 사용자 폴더(appDir)에 복사하고 그 복사본으로 다시 설치한다. 저장소에서 실행하면 복사하지 않는다.
 //
-// 하는 일은 두 가지다. (1) node와 찾은 CLI(claude, codex, gemini)의 절대 경로를 박은 실행 스크립트를 host/.generated에 만들고
+// 하는 일은 두 가지다. (1) node와 찾은 CLI(claude, codex, agy)의 절대 경로를 박은 실행 스크립트를 host/.generated에 만들고
 // (2) 브라우저별 NativeMessagingHosts 폴더에 그 스크립트를 가리키는 JSON 한 개를 쓴다.
 
 import { spawnSync } from 'node:child_process';
@@ -60,7 +60,7 @@ export function browserDirs() {
       Vivaldi: join(base, 'vivaldi'),
     };
   }
-  throw new Error('Windows는 아직 지원하지 않는다 (레지스트리 등록이 필요하다).');
+  throw new Error('Windows에서는 이 스크립트 대신 amolla-helper-windows-x64.exe를 실행한다 (레지스트리에 등록한다).');
 }
 
 /**
@@ -111,9 +111,30 @@ export function writeManifest(hostsDir, launcher, extraIds = []) {
   return file;
 }
 
+// Windows의 Chromium 계열 브라우저는 폴더가 아니라 레지스트리에서 호스트 등록 파일의 위치를 읽는다.
+// HKCU\Software\<아래 경로>\NativeMessagingHosts\<호스트 이름>의 기본값이 등록 파일의 경로다.
+const WIN_BROWSERS = { 'Google Chrome': 'Google\\Chrome', 'Microsoft Edge': 'Microsoft\\Edge', Chromium: 'Chromium', Brave: 'BraveSoftware\\Brave-Browser', Vivaldi: 'Vivaldi' };
+
+/**
+ * Windows에서 호스트를 등록한다. 등록 파일은 실행 파일 옆에 두고, 설치된 브라우저마다 레지스트리 값을 쓴다.
+ * Chrome의 키는 Chrome이 없어도 쓴다. Chrome의 경로를 그대로 읽는 파생 브라우저가 있기 때문이다.
+ * @returns {string[]} 등록한 브라우저 이름
+ */
+export function registerWindows(exe, extraIds = [], { reg = (args) => spawnSync('reg', args, { stdio: 'ignore' }).status === 0 } = {}) {
+  const manifest = writeManifest(dirname(exe), exe, extraIds);
+  const names = [];
+  for (const [name, vendor] of Object.entries(WIN_BROWSERS)) {
+    const installed = name === 'Google Chrome' || reg(['query', `HKCU\\Software\\${vendor}`]);
+    if (!installed) continue;
+    if (reg(['add', `HKCU\\Software\\${vendor}\\NativeMessagingHosts\\${HOST_NAME}`, '/ve', '/t', 'REG_SZ', '/d', manifest, '/f'])) names.push(name);
+  }
+  return names;
+}
+
 /** 호스트 파일을 둘 사용자 폴더. npm 캐시와 달리 지워지지 않는다. */
 export function appDir() {
   if (process.platform === 'darwin') return join(homedir(), 'Library', 'Application Support', 'amolla', 'host');
+  if (process.platform === 'win32') return join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'amolla', 'host');
   return join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'amolla', 'host');
 }
 
