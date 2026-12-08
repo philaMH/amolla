@@ -1,98 +1,99 @@
 ---
 name: run-amolla
-description: "amolla 확장을 실제 Chrome에 올려 띄우고 사용자가 하듯 조작해 확인한다(페이지 번역, 팝업, 캐시, YouTube 자막). '크롬 띄워서 테스트해 줘', '실제로 돌려 봐', '확장 실행해서 확인', '스크린샷 찍어 줘', run/launch/smoke-test the extension 같은 요청이 오거나, extension/ 또는 host/ 를 고친 뒤 실제 동작을 확인해야 할 때 이 스킬을 쓴다. 단위 테스트와 E2E가 통과했더라도 사용자가 브라우저에서 확인하길 바라면 이 스킬을 쓴다. 실제 YouTube 자막 확인(사용자가 평소 쓰는 Chrome이 필요하다)도 여기서 다룬다."
+description: "amolla 확장 프로그램을 실제 Chrome에 로드해 실행하고, 실제 사용자와 동일한 방식으로 조작해 동작을 검증한다(웹 페이지 번역, 팝업, 캐시, YouTube 자막). '크롬 띄워서 테스트해 줘', '실제로 돌려 봐', '확장 실행해서 확인', '스크린샷 찍어 줘', run/launch/smoke-test the extension 같은 요청이 오거나, extension/ 또는 host/ 코드를 수정한 뒤 실제 동작을 확인해야 할 때 사용한다. 단위 테스트와 E2E 테스트가 통과했더라도 사용자가 브라우저에서 직접 확인하길 원하면 이 스킬을 사용한다. 사용자가 평소 쓰는 Chrome에서 실제 YouTube 자막을 확인하는 절차도 여기서 다룬다."
 ---
 
-# amolla를 실제로 띄워 확인하기
+# amolla 실제 브라우저 검증 가이드
 
-`npm test`와 `npm run test:e2e`는 정해 둔 시나리오가 통과하는지만 본다. 이 스킬은 확장을 올린 Chrome을 띄워 사용자가 겪는 화면을 직접 본다. 번역문이 실제로 읽을 만한지, 팝업이 무엇을 보여 주는지, 자막이 영상 위에 어떻게 뜨는지는 여기서만 확인된다.
+`npm test`와 `npm run test:e2e`는 미리 정의된 시나리오의 통과 여부만 검증한다. 이 스킬은 확장 프로그램을 로드한 Chrome을 직접 실행해 사용자에게 실제로 보이는 화면을 확인하는 데 사용한다. 번역문이 자연스럽게 읽히는지, 팝업 상태가 올바르게 표시되는지, 자막이 영상 위에 깔끔하게 배치되는지는 이 과정을 통해서만 확인할 수 있다.
 
-## 무엇을 돌릴지 고르기
+## 실행할 검증 스크립트 선택
 
-먼저 무엇이 바뀌었는지 본다(`git status`, `git diff`). 바뀐 곳에 따라 돌릴 것이 정해진다.
+먼저 `git status`와 `git diff`로 변경된 영역을 확인하고, 수정 범위에 맞는 검증 방법을 선택한다.
 
-| 확인할 것 | 방법 | 구독 한도 |
+| 확인할 항목 | 실행 방법 | 구독 한도 소모 |
 |---|---|---|
-| 페이지 번역, 팝업, 캐시, 자막(가짜 플레이어) | `scripts/drive.mjs` | `--host claude`일 때만 쓴다 |
-| 실제 YouTube에서 플레이어를 알아보는지 | `scripts/drive-youtube.mjs` | 쓰지 않는다 |
-| 실제 YouTube에서 자막이 번역돼 뜨는지 | 사용자가 평소 쓰는 Chrome (`references/real-chrome.md`) | 쓴다 |
+| 웹 페이지 번역, 팝업, 캐시, 자막(모의 플레이어) | `scripts/drive.mjs` | `--host claude` 지정 시에만 소모 |
+| 실제 YouTube에서 플레이어 구조 인식 여부 | `scripts/drive-youtube.mjs` | 소모 안 함 |
+| 실제 YouTube에서 자막 번역 표시 여부 | 사용자가 평소 쓰는 Chrome (`references/real-chrome.md`) | 소모함 |
 
-- 대부분의 변경은 `drive.mjs` 하나로 본다.
-- 요청이 YouTube를 말하거나 `extension/yt-*.js`를 고쳤으면 `drive-youtube.mjs`도 같이 돌린다. 한도를 쓰지 않는다.
-- 셋째는 사용자의 브라우저와 구독 한도를 쓰므로, 사용자가 실제 YouTube 확인을 바랄 때만 한다.
+- 대부분의 변경 사항은 `drive.mjs`로 확인한다.
+- 요청에 YouTube 관련 내용이 포함되어 있거나 `extension/yt-*.js`를 수정했다면 `drive-youtube.mjs`도 함께 실행한다. 구독 한도는 소모하지 않는다.
+- 세 번째 항목은 사용자의 개인 브라우저와 구독 한도를 사용하므로, 사용자가 실제 YouTube 검증을 명시적으로 요청한 경우에만 수행한다.
 
-## 준비
+## 사전 준비
 
-저장소 루트에서 실행한다. 브라우저와 네이티브 호스트 등록은 `test/e2e/harness.mjs`가 임시 프로필(`test/.profile/`)에 해 주므로 사용자의 브라우저 설정은 바뀌지 않는다. 도는 동안 `host/.generated/`에 임시 실행 스크립트를 하나 만들고 끝나면 지운다.
+모든 명령은 저장소 루트에서 실행한다. `test/e2e/harness.mjs`가 `test/.profile/`에 임시 브라우저 프로필을 만들고 네이티브 호스트를 자동으로 등록하므로 사용자의 기존 브라우저 설정은 바뀌지 않는다. 실행 중에는 `host/.generated/`에 임시 실행 스크립트를 생성했다가 종료 시 삭제한다.
 
-- `npm install`이 돼 있어야 한다(`playwright-core`).
-- 하네스는 Playwright의 Chrome for Testing을 쓰고 `~/Library/Caches/ms-playwright`에서 찾는다. 없으면 `npx playwright-core install chromium`으로 받거나 `AMOLLA_CHROMIUM`에 실행 파일 경로를 준다.
-- `--host claude`는 `claude` CLI가 구독 계정으로 로그인돼 있어야 한다(`claude auth status`).
+- `npm install`로 `playwright-core`가 설치되어 있어야 한다.
+- 테스트 하네스는 Playwright의 Chrome for Testing을 `~/Library/Caches/ms-playwright`에서 탐색한다. 설치되어 있지 않다면 `npx playwright-core install chromium`으로 설치하거나 `AMOLLA_CHROMIUM` 환경 변수에 실행 파일 경로를 지정한다.
+- `--host claude` 옵션을 쓰려면 `claude` CLI가 구독 계정으로 로그인되어 있어야 한다(`claude auth status`로 확인).
 
-두 스크립트에 함께 통하는 것:
+두 스크립트에 공통으로 적용되는 옵션은 다음과 같다.
 
-- `HEADED=1`을 주면 창이 보인다. 사용자가 "띄워서" 보자고 했으면 붙인다. 없으면 헤드리스로 돈다.
-- `--out <폴더>`에 스크린샷을 둔다. 주지 않으면 시스템 임시 폴더에 만들고 경로를 찍는다.
-- 확인한 항목을 `PASS`/`FAIL`로 찍고, 하나라도 실패하면 종료 코드 1로 끝난다.
+- `HEADED=1`: 브라우저 창을 화면에 표시한다. 사용자가 "띄워서" 확인하자고 요청하면 이 환경 변수를 붙이고, 별도 요청이 없으면 헤드리스 모드로 실행한다.
+- `--out <폴더>`: 스크린샷을 저장할 디렉터리를 지정한다. 생략하면 시스템 임시 디렉터리에 저장한 뒤 경로를 출력한다.
 
-## 페이지 번역, 팝업, 캐시, 자막
+두 스크립트 모두 확인한 각 항목을 `PASS` 또는 `FAIL`로 출력하며, 하나라도 실패하면 종료 코드 `1`을 반환한다.
+
+## 웹 페이지 번역, 팝업, 캐시, 자막 검증
 
 ```sh
-node .claude/skills/run-amolla/scripts/drive.mjs                          # 가짜 번역기
+node .claude/skills/run-amolla/scripts/drive.mjs                          # 모의 번역기
 node .claude/skills/run-amolla/scripts/drive.mjs --host claude            # 실제 번역
 HEADED=1 node .claude/skills/run-amolla/scripts/drive.mjs --only youtube --out <폴더>
 ```
 
-도는 범위는 정적인 기사 한 장(`test/fixtures/article.html`)과 가짜 플레이어의 사람 자막 영상 하나(`manual1`)다. 켜기, 번역 삽입, 팝업, 끄기, 캐시 재방문, 자막의 멈춤·재생·탐색·끄기를 차례로 본다. `--only page` 또는 `--only youtube`로 한쪽만 돌릴 수 있다.
+검증 대상은 정적 기사 페이지(`test/fixtures/article.html`)와 모의 플레이어의 수동 자막 영상(`manual1`)이다. 번역 켜기, 번역문 삽입, 팝업 상태, 번역 끄기, 캐시된 페이지 재방문, 자막 일시 정지·재생·탐색·끄기를 순서대로 점검한다. `--only page` 또는 `--only youtube` 옵션으로 한쪽만 선택해 실행할 수 있다.
 
-- `--host fake`(기본값)는 원문 앞에 `[가]`(자막은 `[자]`)를 붙여 돌려준다. 배관이 이어져 있는지 보는 데 충분하다. 확장의 DOM 처리, 캐시, 팝업, 자막 타이밍을 고쳤을 때는 이것으로 본다. 끝에 "호출" 수가 찍히지만 호스트를 부른 횟수일 뿐이고 구독 한도는 쓰지 않는다.
-- `--host claude`는 실제로 번역한다. 프롬프트, 호스트, 프로세스 풀을 고쳤거나 번역문 자체를 봐야 할 때, 또는 사용자가 실제 번역을 보고 싶어 할 때 쓴다. 전체를 한 번 돌리면 호출 8회 안팎이 구독 한도에서 나간다. 끝에 찍히는 사용량을 보고에 넣는다.
+- `--host fake`(기본값): 원문 앞에 `[가]`(자막은 `[자]`)를 붙여 반환한다. 전체 연동 흐름이 정상적으로 동작하는지 확인하기에 충분하므로 DOM 처리, 캐시, 팝업, 자막 타이밍을 수정했을 때 사용한다. 종료 시 호출 횟수가 출력되지만 이는 로컬 호스트 호출 수일 뿐 구독 한도는 소모하지 않는다.
+- `--host claude`: 실제 Claude CLI로 번역한다. 프롬프트, 호스트, 프로세스 풀을 수정했거나 번역 결과물 자체를 확인해야 할 때, 또는 사용자가 실제 번역을 보고 싶어 할 때 사용한다. 전체 시나리오를 한 번 실행하면 구독 한도에서 약 8회의 호출이 차감되므로, 종료 시 출력되는 사용량을 보고서에 함께 기록한다.
 
-### 결과를 읽는 법
+### 결과 해석 방법
 
-`PASS`만 보고 끝내지 않는다. 스크립트가 남긴 스크린샷을 Read로 열어 본다. 빈 화면이나 깨진 배치는 항목 검사로는 잡히지 않는다. 정상일 때 보이는 모습은 이렇다.
+`PASS` 출력만 보고 검증을 마치지 않는다. 스크립트가 저장한 스크린샷을 `Read` 도구로 직접 열어 확인한다. 빈 화면이나 깨진 레이아웃은 자동 항목 검사만으로 잡히지 않는다. 정상 동작 시 각 스크린샷의 모습은 다음과 같다.
 
-- `page-translated.png`: 번역문이 원문 문단 바로 아래에 붙어 있고, 링크와 굵은 글씨, 인라인 코드가 번역문 안에 살아 있다. 바이라인이나 표 머리처럼 짧거나 한 줄로 흐르는 요소는 번역이 아래가 아니라 옆에 붙는다(`content.js`의 `modeFor`가 일부러 그렇게 고른다).
-- `popup.png`: 맨 위 버튼이 초록 바탕에 "번역 끄기"이고, 아래쪽에 호스트 연결 상태 줄이 있다.
-- `youtube-paused.png`, `youtube-played.png`: 영상 아래쪽에 원문(작게)과 번역(크게)이 두 줄로 떠 있고, 컨트롤의 자막 버튼 앞에 "가" 버튼이 있다.
+- `page-translated.png`: 번역문이 원문 문단 바로 아래에 표시되며, 링크·굵은 글씨·인라인 코드가 번역문 안에 그대로 유지되어 있다. 바이라인이나 표 헤더처럼 짧거나 한 줄로 이어지는 요소는 번역문이 아래가 아닌 옆에 표시된다(`content.js`의 `modeFor`에서 의도한 배치다).
+- `popup.png`: 최상단 버튼이 초록색 바탕에 "번역 끄기"로 표시되고, 하단에 호스트 연결 상태 줄이 보인다.
+- `youtube-paused.png`, `youtube-played.png`: 영상 하단에 원문(작게)과 번역문(크게)이 두 줄로 표시되며, 컨트롤 바의 자막 버튼 왼쪽에 "가" 버튼이 보인다.
 
-`FAIL`이 나오면 그 줄의 `→` 뒤에 실제 값이 있다. 중간에 멈췄으면 호스트 로그의 마지막 줄들이 같이 찍힌다. 로그가 비어 있으면 호스트 프로세스가 뜨지 않은 것이고, `translate failed auth`면 `claude` 로그인이 풀린 것이다.
+`FAIL`이 출력된 항목은 `→` 뒤에 실제 측정값이 표시된다. 중간에 멈춘 경우에는 호스트 로그의 마지막 몇 줄도 함께 출력된다. 로그가 비어 있으면 호스트 프로세스 자체가 시작되지 않은 것이고, `translate failed auth`가 기록되어 있으면 `claude` 로그인이 만료된 상태다.
 
-## 스크립트가 다루지 않는 것을 볼 때
+## 기본 스크립트 범위 외 항목 확인
 
-나중에 내용이 붙는 페이지(`test/fixtures/dynamic.html`), 여러 경우를 섞어 둔 페이지(`mixed.html`), 자동 생성 자막(`asr1`)이나 긴 영상(`long1`) 같은 다른 가짜 영상, 실제 사이트는 `drive.mjs`가 돌지 않는다. 고친 부분이 그쪽이면 같은 하네스로 직접 조작한다. `scripts/drive.mjs`를 읽고 본으로 삼아 스크래치 폴더에 짧은 스크립트를 쓴다. 저장소의 테스트를 고치는 일과는 다르다.
+동적으로 콘텐츠가 추가되는 페이지(`test/fixtures/dynamic.html`), 복합 케이스 페이지(`mixed.html`), 자동 생성 자막(`asr1`)이나 긴 영상(`long1`) 같은 다른 모의 영상, 실제 외부 사이트는 `drive.mjs`의 기본 실행 범위에 포함되지 않는다. 수정한 내용이 이 영역에 해당하면 동일한 하네스로 직접 검증한다. `scripts/drive.mjs`를 참고해 스크래치 디렉터리에 짧은 일회성 스크립트를 작성해 실행하며, 저장소의 정규 테스트 파일은 건드리지 않는다.
 
-`test/e2e/harness.mjs`에서 주로 쓰는 것(쓰임새는 `drive.mjs`에 그대로 있다):
+`test/e2e/harness.mjs`에서 주로 사용하는 도우미 함수는 다음과 같다(사용 예시는 `drive.mjs`에서 확인할 수 있다).
 
-- `launch({ host })`: 확장을 올린 브라우저 `b`. `host`는 `fake`, `claude`, `none`(호스트 미설치 상황). 끝나면 `b.close()`.
-- `b.open(url)`은 페이지를 열고 콘솔 오류를 `page.problems`에 모은다. `b.toggle(page)`는 단축키와 같은 경로로 켜고 끈다. `b.popup(page)`는 그 탭을 가리키는 팝업을 탭으로 연다.
-- `b.settings(patch)`, `b.usage()`, `b.hostLog()`, `b.tabId(page)`, `b.inWorker(fn, arg)`(서비스 워커 안에서 실행).
-- `serveFixtures()`는 `test/fixtures`를 127.0.0.1로 서빙한다(`srv.url('article.html')`, 끝나면 `srv.close()`). `fakeYouTube(context)`는 `www.youtube.com`을 가짜 플레이어로 돌린다.
-- `wraps(page)`, `settle(page, { min, timeout })`, `subs(page)`는 번역 래퍼와 자막의 상태를 읽고 기다린다.
+- `launch({ host })`: 확장 프로그램을 로드한 브라우저 인스턴스 `b`를 반환한다. `host`에는 `fake`, `claude`, `none`(호스트 미설치 상태) 중 하나를 지정하며, 종료 시 `b.close()`를 호출한다.
+- `b.open(url)`: 페이지를 열고 콘솔 오류를 `page.problems`에 수집한다. `b.toggle(page)`는 단축키와 동일한 경로로 번역을 켜고 끄며, `b.popup(page)`는 해당 탭을 대상으로 한 팝업을 새 탭으로 연다.
+- `b.settings(patch)`, `b.usage()`, `b.hostLog()`, `b.tabId(page)`, `b.inWorker(fn, arg)`: 각각 설정 변경, 사용량·호스트 로그·탭 ID 조회, 서비스 워커 컨텍스트에서의 함수 실행에 사용한다.
+- `serveFixtures()`: `test/fixtures`를 `127.0.0.1`에서 서빙한다(`srv.url('article.html')`로 주소를 얻고, 종료 시 `srv.close()` 호출). `fakeYouTube(context)`는 `www.youtube.com` 요청을 모의 플레이어로 대체한다.
+- `wraps(page)`, `settle(page, { min, timeout })`, `subs(page)`: 번역 래퍼와 자막 오버레이의 상태를 읽고 완료를 대기한다.
 
-페이지에서 직접 읽을 수 있는 표식:
+페이지 DOM에서 직접 확인할 수 있는 속성은 다음과 같다.
 
-- 페이지 번역: `[data-mgs="t"]`가 번역 래퍼이고 `data-mgs-state`가 `pending`, `partial`, `draft`, `done`으로 바뀐다.
-- 자막: `[data-mgs-yt="btn"]`(플레이어의 버튼, `aria-pressed`), `[data-mgs-yt="subs"]`(오버레이), 그 안의 `src`, `tgt`. 오버레이의 `data-mgs-stats`에 `phase`, `units`, `done`, `aheadMs`, `late`, `missed`가 JSON으로 들어 있다.
+- 페이지 번역: `[data-mgs="t"]`가 번역 래퍼이며, `data-mgs-state` 속성이 `pending`, `partial`, `draft`, `done` 순으로 전환된다.
+- 자막: `[data-mgs-yt="btn"]`(플레이어 버튼, `aria-pressed` 속성), `[data-mgs-yt="subs"]`(오버레이 컨테이너) 및 내부의 `src`, `tgt` 요소를 확인한다. 오버레이의 `data-mgs-stats` 속성에는 `phase`, `units`, `done`, `aheadMs`, `late`, `missed` 값이 JSON 형식으로 담겨 있다.
 
-기다릴 때 주의할 점이 하나 있다. 화면 밖 문단은 번역이 오기 전에는 래퍼가 없다. 실제 claude에서는 묶음마다 몇 초씩 차이가 나서, 래퍼가 모두 `done`인 순간에도 아직 오는 묶음이 있을 수 있다. 콘텐츠 스크립트에 `{ type: 'query' }`를 보내 `counts.pending`이 0인지 본다(`drive.mjs`의 `allBack`).
+완료 대기 시 한 가지 주의할 점이 있다. 화면 밖 문단은 번역 결과가 도착하기 전까지 래퍼가 생성되지 않는다. 실제 `claude` 환경에서는 배치마다 응답 시간에 몇 초씩 차이가 나므로, 현재 생성된 래퍼가 모두 `done` 상태더라도 아직 응답을 기다리는 배치가 남아 있을 수 있다. 따라서 콘텐츠 스크립트에 `{ type: 'query' }` 메시지를 보내 `counts.pending`이 `0`인지 함께 확인한다(`drive.mjs`의 `allBack` 참고).
 
-## 실제 YouTube에서 플레이어를 알아보는지
+## 실제 YouTube 플레이어 인식 확인
 
 ```sh
 node .claude/skills/run-amolla/scripts/drive-youtube.mjs [--video <영상 id>] [--out <폴더>]
 ```
 
-확장을 올린 테스트용 Chrome으로 실제 YouTube 영상 페이지를 연다. 자동화된 Chrome에는 YouTube가 자막 본문을 0바이트로 보낸다. 플레이어 자신의 자막 요청도 그렇고 YouTube 자막도 뜨지 않는다. 그래서 여기서 볼 수 있는 것은 자막을 받기 전까지다. 확장이 기대는 플레이어 메서드와 선택자가 그대로인지, 버튼이 들어가는지, 자막을 받지 못했을 때 안내하고 플레이어 설정을 원래대로 두는지를 본다. YouTube가 내부 구조를 바꿨을 때 가장 먼저 여기서 드러난다.
+확장 프로그램을 로드한 테스트용 Chrome으로 실제 YouTube 영상 페이지를 연다. 자동화된 Chrome에서는 YouTube가 자막 본문을 0바이트로 반환하며, 플레이어 자체의 자막 요청에 대한 응답도 마찬가지로 비어 있어 YouTube 기본 자막 역시 표시되지 않는다. 따라서 이 스크립트로 확인할 수 있는 범위는 자막 본문을 받기 직전까지다. 확장 프로그램 동작에 필요한 플레이어 메서드와 선택자가 그대로 유지되는지, "가" 버튼이 정상적으로 삽입되는지, 자막 수신 실패 시 안내 문구를 띄우고 플레이어 설정을 원래대로 복원하는지를 검증한다. YouTube가 내부 구조를 변경하면 이 단계에서 가장 먼저 문제가 드러난다.
 
-"자막 응답이 모두 0바이트"라는 해석이 찍히면 예상된 결과다. `real-youtube.png`에는 영상 아래쪽에 "YouTube에서 자막을 받지 못했습니다" 안내가 떠 있으면 된다. 컨트롤 막대가 숨어 있어 버튼은 안 보일 수 있다.
+"자막 응답이 모두 0바이트"라는 해석이 출력되면 예상된 결과다. `real-youtube.png` 스크린샷에서 영상 하단에 "YouTube에서 자막을 받지 못했습니다" 안내 문구가 표시되어 있으면 정상이다. 컨트롤 바가 자동으로 숨겨져 "가" 버튼은 화면에 보이지 않을 수 있다.
 
-자동화 표시를 숨겨 이 제한을 돌아가지 않는다. YouTube가 자동화된 클라이언트를 가려내는 것을 우회하는 일이고, 프로젝트 문서의 한계 목록(README 또는 `docs/limitations.md`)에도 하지 않기로 적혀 있다.
+자동화 탐지 표시를 숨겨 이 제한을 우회하지 않는다. YouTube의 자동화 클라이언트 판별을 회피하는 행위에 해당하며, 프로젝트의 한계 문서(README 및 `docs/limitations.md`)에도 이 방식을 쓰지 않는다고 명시되어 있다.
 
-## 실제 YouTube에서 자막이 번역돼 뜨는지
+## 실제 YouTube 자막 번역 확인
 
-사용자가 평소 쓰는 Chrome에서만 볼 수 있다. Claude in Chrome 도구가 필요하고, 사용자의 계정과 브라우저에서 도는 일이라 지켜야 할 것이 있다. 시작하기 전에 `references/real-chrome.md`를 읽는다. 사용자가 구독 한도를 쓰지 말라고 했거나 실제 YouTube를 말하지 않았으면 하지 않고, 보고에 보지 않았다고 적는다.
+실제 YouTube 영상에서 자막이 번역되어 표시되는 모습은 사용자가 평소 쓰는 Chrome에서만 확인할 수 있다. Claude in Chrome 도구가 필요하며 사용자의 개인 계정과 브라우저에서 실행하는 작업이므로 정해진 절차를 따라야 한다. 실행하기 전에 반드시 `references/real-chrome.md`를 읽는다. 사용자가 구독 한도를 쓰지 말라고 했거나 실제 YouTube 확인을 요청하지 않았다면 수행하지 않으며, 보고서에 확인하지 않았다고 명시한다.
 
-## 보고
+## 결과 보고
 
-무엇을 어떤 방식으로 돌렸는지(가짜 번역기인지 실제 claude인지, 창을 띄웠는지), `PASS`/`FAIL`, 실제 번역을 썼다면 사용량, 스크린샷을 둔 곳을 적는다. 확인하지 못한 것도 적는다. 스크립트가 돌지 않는 경로를 고친 것이었다면 그 경로는 보지 않았다고 쓴다.
+보고서에는 실행한 방식(모의 번역기 또는 실제 `claude` 사용 여부, 창 표시 여부), 항목별 `PASS`/`FAIL` 결과, 실제 번역을 실행한 경우 사용량, 스크린샷 저장 경로를 기록한다. 확인하지 못한 항목도 빠짐없이 명시한다. 기본 스크립트가 다루지 않는 경로를 수정하고도 별도로 검증하지 않았다면, 해당 경로는 검증하지 않았다고 적는다.
