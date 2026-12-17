@@ -1,6 +1,6 @@
 # amolla 개인정보처리방침
 
-최종 수정일: 2026-11-12
+최종 수정일: 2026-12-08
 
 amolla는 사용자가 이미 구독 중인 LLM 서비스(Claude, ChatGPT, Gemini)를 이용해 웹 페이지와 YouTube 자막을 번역하는 브라우저 확장 프로그램입니다. 이 문서는 amolla가 어떤 데이터를 처리하고 어디로 전송하는지 설명합니다.
 
@@ -27,7 +27,9 @@ amolla는 사용자가 이미 구독 중인 LLM 서비스(Claude, ChatGPT, Gemin
 |---|---|---|
 | Claude | 사용자 컴퓨터의 Claude Code CLI를 통해 Anthropic으로 전송 | https://www.anthropic.com/legal/privacy |
 | ChatGPT | OpenAI API로 직접 전송(Sign in with ChatGPT) 또는 사용자 컴퓨터의 Codex CLI를 통해 OpenAI로 전송 | https://openai.com/policies/privacy-policy |
-| Gemini | 사용자 컴퓨터의 Gemini CLI를 통해 Google로 전송 | https://policies.google.com/privacy |
+| Gemini | 사용자 컴퓨터의 Antigravity CLI를 통해 Google로 전송 | https://antigravity.google/privacy |
+
+Antigravity CLI는 대화 기록을 사용자 컴퓨터(`~/.gemini/antigravity-cli/conversations`)에 남깁니다. amolla는 번역이 끝나면 해당 호출의 기록을 삭제합니다.
 
 ChatGPT API 요청은 `store: false` 옵션으로 전송합니다. 각 서비스가 전송된 데이터를 보관하거나 학습에 활용하는 방식은 해당 서비스의 개인정보처리방침과 사용자의 계정 설정을 따릅니다.
 
@@ -35,8 +37,8 @@ ChatGPT API 요청은 `store: false` 옵션으로 전송합니다. 각 서비스
 
 amolla 확장 프로그램은 어떤 서비스의 비밀번호나 인증 토큰도 확인하거나 수집하지 않습니다. 로그인은 항상 각 서비스의 공식 화면에서 이루어집니다.
 
-- Claude, Codex, Gemini의 인증 정보는 각 공식 CLI가 자체 방식으로 보관하며, amolla는 이를 읽지 않습니다.
-- ChatGPT를 "Continue with ChatGPT"로 연결하면 로컬 호스트가 OpenAI에서 발급받은 토큰을 사용자 컴퓨터의 `~/.config/amolla/` 경로에 파일 권한 `0600`으로 저장합니다. 팝업에서 "연결 해제"를 누르면 OpenAI에 토큰 폐기를 요청하고 저장된 파일에서 토큰을 삭제합니다.
+- Claude, Codex, Antigravity의 인증 정보는 각 공식 CLI가 자체 방식으로 보관하며, amolla는 이를 읽지 않습니다.
+- ChatGPT를 "Continue with ChatGPT"로 연결하면 로컬 호스트가 OpenAI에서 발급받은 토큰을 사용자 컴퓨터의 사용자 설정 폴더(macOS와 Linux는 `~/.config/amolla/`, Windows는 `%APPDATA%\amolla\`)에 저장합니다. macOS와 Linux에서는 소유자만 읽을 수 있도록 파일 권한 `0600`으로 저장합니다. 팝업에서 "연결 해제"를 누르면 OpenAI에 토큰 폐기를 요청하고 저장된 파일에서 토큰을 삭제합니다.
 
 ### 브라우저에 저장하는 데이터
 

@@ -29,3 +29,26 @@ test('확장 ID 형식이 아니면 아무것도 쓰지 않고 실패한다', ()
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('Windows에서는 등록 파일을 실행 파일 옆에 두고, 설치된 브라우저의 레지스트리에 그 경로를 쓴다', async () => {
+  const { registerWindows } = await import('../../host/install.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'amolla-install-'));
+  try {
+    const calls = [];
+    // Edge만 설치된 컴퓨터를 흉내 낸다. Chrome의 키는 Chrome이 없어도 쓴다(그 경로를 읽는 파생 브라우저가 있다).
+    const reg = (args) => {
+      calls.push(args);
+      return args[0] === 'add' || /Microsoft\\Edge$/.test(args[1]);
+    };
+    const exe = join(dir, 'amolla-host.exe');
+    const names = registerWindows(exe, [], { reg });
+    assert.deepEqual(names, ['Google Chrome', 'Microsoft Edge']);
+    const manifest = JSON.parse(readFileSync(join(dir, 'dev.amolla.host.json'), 'utf8'));
+    assert.equal(manifest.path, exe);
+    const adds = calls.filter((a) => a[0] === 'add');
+    assert.deepEqual(adds.map((a) => a[1]), ['HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\dev.amolla.host', 'HKCU\\Software\\Microsoft\\Edge\\NativeMessagingHosts\\dev.amolla.host']);
+    assert.ok(adds.every((a) => a.includes(join(dir, 'dev.amolla.host.json'))), '레지스트리 값은 등록 파일의 경로다');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
