@@ -9,7 +9,7 @@ node scripts/build-store.mjs     # dist/amolla-<버전>.zip 생성
 ```
 
 - 스토어용 zip 패키지에는 `key` 필드를 포함하지 않습니다. 대시보드에서 "새 항목"으로 최초 업로드하면 스토어가 확장 프로그램 ID를 자동으로 부여합니다.
-- 최초 업로드 후 게시하기 전에 부여받은 ID를 `host/install.mjs`의 `STORE_EXTENSION_ID`에 기록하고 `amolla-host`를 다시 배포해야 합니다. 이 과정을 건너뛰고 게시하면 스토어에서 설치한 확장 프로그램의 요청을 호스트가 거부합니다.
+- 최초 업로드 후(게시하지 않은 상태여도 됩니다) 부여받은 ID를 `host/install.mjs`의 `STORE_EXTENSION_ID`에 기록하고, `v` 태그를 푸시해 설치 파일을 릴리스에 다시 올려야 합니다. 이 과정을 건너뛰고 게시하면 스토어에서 설치한 확장 프로그램의 요청을 amolla Helper가 거부합니다.
 - 개발용 `manifest.json`의 `key` 필드는 그대로 유지합니다. 저장소에서 직접 로드한 개발용 확장 프로그램과 스토어 버전은 서로 다른 ID로 함께 동작하며, 호스트는 두 ID를 모두 허용합니다.
 
 ## 스토어 등록정보 (Store listing)
@@ -39,12 +39,13 @@ node scripts/build-store.mjs     # dist/amolla-<버전>.zip 생성
 번역은 사용자 컴퓨터에서 실행되는 작은 프로그램(로컬 호스트)이 처리합니다. 확장 프로그램만 설치해서는 동작하지 않으며, 처음 한 번 아래 준비 과정이 필요합니다. 설치 직후 안내 페이지가 자동으로 열립니다.
 
 • macOS: 안내 페이지에서 amolla Helper 앱을 내려받아 한 번 실행합니다. Node.js 같은 별도 프로그램은 필요하지 않습니다. Apple 개발자 서명이 없는 오픈소스 앱이므로 처음 한 번은 시스템 설정 > 개인정보 보호 및 보안에서 "그래도 열기"로 허용해야 합니다.
-• Linux: Node.js 20 이상을 설치한 뒤 터미널에서 npx -y amolla-host 를 실행합니다.
-• Windows: 아직 지원하지 않습니다.
+• Windows: 안내 페이지에서 amolla Helper(amolla-helper-windows-x64.exe)를 내려받아 한 번 실행합니다. 코드 서명이 없는 프로그램이므로 "Windows의 PC 보호" 창이 나타나면 "추가 정보" > "실행"을 눌러야 합니다.
+• Linux: 안내 페이지의 명령어 한 줄을 터미널에 붙여 넣어 실행합니다. Node.js는 필요하지 않습니다.
 
 호스트 설치를 마친 뒤 사용할 서비스를 연결합니다.
 • ChatGPT Plus·Pro: 팝업에서 "Continue with ChatGPT"를 클릭합니다. 별도 도구를 설치할 필요가 없습니다.
 • Claude Pro·Max: Claude Code를 설치하고 로그인합니다.
+• Gemini: Antigravity CLI를 설치하고 Google 계정으로 로그인합니다. 다른 프로그램에서 Antigravity CLI를 호출하다가 Antigravity 접근이 정지되었다는 신고가 있습니다.
 
 로그인은 항상 각 서비스의 공식 화면에서 이루어집니다. amolla는 비밀번호나 인증 토큰을 확인하거나 수집하지 않습니다.
 
@@ -58,10 +59,10 @@ amolla는 Anthropic, OpenAI, Google과 무관한 독립 오픈소스 프로젝�
 
 **스크린샷** (`1280x800`, 1~5장, `docs/store/screenshots/`):
 
-1. `1-page.png`: 영어 기사 원문 아래에 한국어 번역이 표시된 화면 (준비 완료, 2026-11-12 실제 Claude 번역 기준)
-2. 안내 페이지에서 호스트가 연결된 화면: 미준비. 기존 촬영본은 세로로 길어 `1280x800` 해상도로 다시 촬영해야 합니다.
-3. 팝업 화면: 미준비. 팝업 폭이 `360px`이므로 번역된 기사 화면 위에 팝업을 띄운 상태로 `1280x800` 한 장으로 촬영합니다.
-4. YouTube 자막 화면: 미준비. 자동화된 Chrome에서는 YouTube가 자막을 반환하지 않으므로 평소 사용하는 Chrome에서 직접 촬영해야 합니다.
+1. `1-page.png`: 영어 기사 원문 아래에 한국어 번역이 표시된 화면 (실제 Claude 번역)
+2. `2-welcome.png`: 설치 직후 열리는 안내 페이지에서 amolla Helper가 연결된 화면
+3. `3-popup.png`: 번역된 기사 화면 위에 팝업을 띄운 화면. 기사 화면과 팝업을 따로 촬영해 합성한 이미지이며 팝업 맨 아래 줄이 잘려 있으므로, 실제 브라우저에서 다시 촬영하는 편이 좋습니다.
+4. YouTube 자막 화면: 미준비. 자동화된 Chrome에서는 YouTube가 자막을 반환하지 않으므로 평소 사용하는 브라우저에서 직접 촬영해야 합니다.
 
 **아이콘**: `extension/icons/128.png`
 
@@ -74,7 +75,7 @@ amolla는 Anthropic, OpenAI, Google과 무관한 독립 오픈소스 프로젝�
 
 | 권한 | 사용 사유 |
 |---|---|
-| `nativeMessaging` | 사용자 컴퓨터에 설치된 로컬 호스트(`amolla-host`)로 번역 요청을 전달하기 위해 사용합니다. 로컬 호스트는 이 요청을 사용자의 Claude Code CLI 또는 ChatGPT 계정으로 처리합니다. 확장 프로그램과 로컬 호스트 간 통신을 위한 유일한 경로이며, 다른 네이티브 프로그램과는 통신하지 않습니다. |
+| `nativeMessaging` | 사용자 컴퓨터에 설치된 로컬 호스트(`amolla-host`)로 번역 요청을 전달하기 위해 사용합니다. 로컬 호스트는 이 요청을 사용자의 Claude Code CLI, Antigravity CLI 또는 ChatGPT 계정으로 처리합니다. 확장 프로그램과 로컬 호스트 간 통신을 위한 유일한 경로이며, 다른 네이티브 프로그램과는 통신하지 않습니다. |
 | `storage` | 번역 언어, 선택한 서비스와 모델, "이 사이트는 열 때마다 번역" 사이트 목록, 날짜별 사용량 집계를 브라우저 로컬 저장소에 보관하기 위해 사용합니다. 다른 기기와 동기화하지 않습니다. |
 | 콘텐츠 스크립트 `<all_urls>` (호스트 권한 사유) | 사용자가 어느 사이트에서나 단축키 또는 팝업으로 번역을 켤 수 있어야 하고, "이 사이트는 열 때마다 번역"으로 지정한 사이트는 페이지가 열리자마자 번역을 시작해야 합니다. 번역을 켜지 않은 페이지에서는 내용을 읽거나 외부로 전송하지 않습니다. iframe 내부 본문(문서 뷰어, 임베드 기사 등)도 번역하기 위해 `all_frames`를 사용합니다. `activeTab` 권한만으로는 자동 번역 사이트를 지원하거나, 같은 사이트 안에서 페이지를 이동한 뒤에도 번역을 유지할 수 없습니다. |
 | 콘텐츠 스크립트 `https://*.youtube.com/*` (`MAIN` world) | YouTube 플레이어가 수신한 자막 트랙 정보와 현재 재생 시간을 읽어 번역 자막을 동기화해 표시하기 위해 사용합니다. 페이지의 플레이어 객체에는 `MAIN` world에서만 접근할 수 있으며, 영상이나 자막 파일을 별도로 내려받지 않습니다. |
@@ -106,9 +107,11 @@ amolla는 Anthropic, OpenAI, Google과 무관한 독립 오픈소스 프로젝�
 ```
 This extension needs a small local helper (native messaging host) because translation runs through the user's own Claude Code CLI or ChatGPT account, not through our servers.
 
-To test on macOS:
-1. Install the extension. A welcome page opens.
-2. Click "amolla Helper 내려받기", open the disk image and open "amolla Helper". It is an unsigned open-source app, so allow it once in System Settings > Privacy & Security > "Open Anyway", then open it again. (On Linux, or on macOS with Node.js 20+, you can instead run: npx -y amolla-host)
+To test:
+1. Install the extension. A welcome page opens with the steps for your operating system.
+2. macOS: click "amolla Helper 내려받기", open the disk image and open "amolla Helper". It is an unsigned open-source app, so allow it once in System Settings > Privacy & Security > "Open Anyway", then open it again.
+   Windows: click "amolla Helper 내려받기" and run the downloaded .exe. On the SmartScreen prompt choose "More info" > "Run anyway".
+   Linux (also works on macOS, without the approval step): run the one-line command shown on the welcome page: curl -fsSL https://github.com/philaMH/amolla/releases/latest/download/install.sh | sh
 3. The welcome page turns green ("연결됨").
 4. Click the toolbar icon, choose "ChatGPT" under 서비스, and click "Continue with ChatGPT" (Plus or Pro plan), or use Claude if Claude Code is installed and signed in.
 5. Open any English page and press Alt+A (Option+A on macOS).
