@@ -6,3 +6,9 @@ bench/out/
 test/.profile/
 .DS_Store
 dist/
+
+# 확장 프로그램 전용 스킬(run-amolla)만 저장소에 올리고, 나머지 개인 스킬은 로컬에만 둔다
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/run-amolla/
